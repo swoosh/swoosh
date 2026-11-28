@@ -18,6 +18,22 @@ defmodule Swoosh.Adapters.SMTP.Helpers do
     mime_encode(type, subtype, headers, parts, encoding_config)
   end
 
+  @doc false
+  # Like `body/2`, but returns an error for an address that mimemail can't parse.
+  # mimemail matches `{:ok, _} = :smtp_util.parse_rfc5322_addresses/1`, so a
+  # malformed address surfaces as a MatchError carrying the parser's error.
+  def safe_body(email, config) do
+    {:ok, body(email, config)}
+  rescue
+    error in MatchError ->
+      case error.term do
+        # Drop the (always 1) line number so this matches {:error, {type, message}}.
+        {:error, {_line, type, message}} -> {:error, {type, message}}
+        {:error, _} = reason -> reason
+        _ -> reraise error, __STACKTRACE__
+      end
+  end
+
   # TODO: Remove conditional handling when going 2.0
   gen_smtp_major =
     if Code.ensure_loaded?(:gen_smtp_client) do
