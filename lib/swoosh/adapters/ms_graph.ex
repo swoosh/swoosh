@@ -44,29 +44,31 @@ defmodule Swoosh.Adapters.MsGraph do
 
   def deliver(%Email{} = email, config \\ []) do
     Logger.debug("Delivering email using #{__MODULE__} Swoosh adapter: #{inspect(email)}")
-    headers = prepare_headers(config)
-    url = api_endpoint_url(email, config)
-    body = encode_body(email, config)
 
-    case Swoosh.ApiClient.post(url, headers, body, email) do
-      # Per https://learn.microsoft.com/en-us/graph/api/user-sendmail?view=graph-rest-1.0&tabs=http#response
-      # if successful, this method returns 202 Accepted response code. It doesn't return anything in the response body.
-      {:ok, 202, _headers, body} ->
-        Logger.debug("202 response, body: #{inspect(body)}")
-        {:ok, %{}}
+    with {:ok, body} <- encode_body(email, config) do
+      headers = prepare_headers(config)
+      url = api_endpoint_url(email, config)
 
-      # If the request body includes malformed MIME content, this method returns 400 Bad request and the following error message: "Invalid base64 string for MIME content."
-      {:ok, 400, _headers, body} ->
-        Logger.debug("400 response, body: #{inspect(body)}")
-        {:error, {400, body}}
+      case Swoosh.ApiClient.post(url, headers, body, email) do
+        # Per https://learn.microsoft.com/en-us/graph/api/user-sendmail?view=graph-rest-1.0&tabs=http#response
+        # if successful, this method returns 202 Accepted response code. It doesn't return anything in the response body.
+        {:ok, 202, _headers, body} ->
+          Logger.debug("202 response, body: #{inspect(body)}")
+          {:ok, %{}}
 
-      # No other return codes are documented, but we'll treat them as an error.
-      {:ok, code, _headers, body} ->
-        Logger.debug("Unexpected response, code: #{code}, body: #{inspect(body)}")
-        {:error, {code, body}}
+        # If the request body includes malformed MIME content, this method returns 400 Bad request and the following error message: "Invalid base64 string for MIME content."
+        {:ok, 400, _headers, body} ->
+          Logger.debug("400 response, body: #{inspect(body)}")
+          {:error, {400, body}}
 
-      {:error, reason} ->
-        {:error, reason}
+        # No other return codes are documented, but we'll treat them as an error.
+        {:ok, code, _headers, body} ->
+          Logger.debug("Unexpected response, code: #{code}, body: #{inspect(body)}")
+          {:error, {code, body}}
+
+        {:error, reason} ->
+          {:error, reason}
+      end
     end
   end
 
@@ -74,9 +76,9 @@ defmodule Swoosh.Adapters.MsGraph do
   # Encodes the email to headers and MIME content, encoded in base64,
   # per https://learn.microsoft.com/en-us/graph/api/user-sendmail?view=graph-rest-1.0&tabs=http#request-body.
   def encode_body(email, config) do
-    email
-    |> Swoosh.Adapters.SMTP.Helpers.body(config)
-    |> Base.encode64()
+    with {:ok, body} <- Swoosh.Adapters.SMTP.Helpers.safe_body(email, config) do
+      {:ok, Base.encode64(body)}
+    end
   end
 
   defp base_url(config), do: config[:base_url] || @base_url
