@@ -72,6 +72,24 @@ defmodule Swoosh.Adapters.AmazonSESTest do
     assert AmazonSES.deliver(email, config) == {:ok, %{id: "messageId", request_id: "requestId"}}
   end
 
+  test "deliver/2 returns an error for a malformed address instead of raising",
+       %{config: config, valid_email: valid_email} do
+    # No Bypass expectation: any request to the API fails the test.
+    for email <- [
+          put_to(valid_email, "[foo]@bar.com"),
+          cc(valid_email, "[foo]@bar.com"),
+          bcc(valid_email, "[foo]@bar.com"),
+          reply_to(valid_email, "[foo]@bar.com"),
+          from(valid_email, "[foo]@bar.com")
+        ] do
+      assert {:error, {:smtp_rfc5322_parse, _}} = AmazonSES.deliver(email, config)
+    end
+
+    email = to(valid_email, ~s("foo@bar.com))
+
+    assert {:error, {:smtp_rfc5322_scan, _}} = AmazonSES.deliver(email, config)
+  end
+
   test "a sent email with tags results in :ok", %{bypass: bypass, config: config} do
     email =
       new()

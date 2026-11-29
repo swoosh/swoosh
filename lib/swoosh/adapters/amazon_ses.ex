@@ -116,19 +116,21 @@ defmodule Swoosh.Adapters.AmazonSES do
   @version "2010-12-01"
 
   def deliver(%Email{} = email, config \\ []) do
-    query = email |> prepare_body(config) |> encode_body
-    url = base_url(config)
-    headers = prepare_headers(@base_headers, query, config, email.provider_options)
+    with {:ok, raw_message} <- generate_raw_message_data(email, config) do
+      query = raw_message |> prepare_body(email, config) |> encode_body
+      url = base_url(config)
+      headers = prepare_headers(@base_headers, query, config, email.provider_options)
 
-    case Swoosh.ApiClient.post(url, headers, query, email) do
-      {:ok, 200, _headers, body} ->
-        {:ok, parse_response(body)}
+      case Swoosh.ApiClient.post(url, headers, query, email) do
+        {:ok, 200, _headers, body} ->
+          {:ok, parse_response(body)}
 
-      {:ok, code, _headers, body} when code > 399 ->
-        {:error, parse_error_response(body)}
+        {:ok, code, _headers, body} when code > 399 ->
+          {:error, parse_error_response(body)}
 
-      {_, reason} ->
-        {:error, reason}
+        {_, reason} ->
+          {:error, reason}
+      end
     end
   end
 
@@ -156,11 +158,11 @@ defmodule Swoosh.Adapters.AmazonSES do
     end
   end
 
-  defp prepare_body(email, config) do
+  defp prepare_body(raw_message, email, config) do
     %{}
     |> Map.put("Action", @action)
     |> Map.put("Version", Keyword.get(config, :version, @version))
-    |> Map.put("RawMessage.Data", generate_raw_message_data(email, config))
+    |> Map.put("RawMessage.Data", raw_message)
     |> prepare_source(config)
     |> prepare_source_arn(config)
     |> prepare_from_arn(config)
@@ -239,9 +241,9 @@ defmodule Swoosh.Adapters.AmazonSES do
   defp prepare_tags(body, _email), do: body
 
   defp generate_raw_message_data(email, config) do
-    email
-    |> SMTPHelper.body([{:keep_bcc, true} | config])
-    |> Base.encode64()
+    with {:ok, message} <- SMTPHelper.safe_body(email, [{:keep_bcc, true} | config]) do
+      {:ok, Base.encode64(message)}
+    end
   end
 
   defp prepare_headers(headers, query, config, provider_options) do
