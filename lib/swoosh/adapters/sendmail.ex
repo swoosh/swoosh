@@ -31,14 +31,17 @@ defmodule Swoosh.Adapters.Sendmail do
   alias Swoosh.Adapters.SMTP.Helpers
 
   def deliver(%Email{} = email, config) do
-    body = Helpers.body(email, [{:keep_bcc, true} | config])
+    with {:ok, body} <- Helpers.safe_body(email, [{:keep_bcc, true} | config]) do
+      port =
+        Port.open({:spawn_executable, executable(config)}, [
+          :binary,
+          args: cmd_args(email, config)
+        ])
 
-    port =
-      Port.open({:spawn_executable, executable(config)}, [:binary, args: cmd_args(email, config)])
-
-    Port.command(port, body)
-    Port.close(port)
-    {:ok, %{}}
+      Port.command(port, body)
+      Port.close(port)
+      {:ok, %{}}
+    end
   end
 
   @doc false
