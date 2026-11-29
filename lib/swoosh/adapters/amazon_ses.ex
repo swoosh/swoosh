@@ -116,19 +116,21 @@ defmodule Swoosh.Adapters.AmazonSES do
   @version "2010-12-01"
 
   def deliver(%Email{} = email, config \\ []) do
-    query = email |> prepare_body(config) |> encode_body
-    url = base_url(config)
-    headers = prepare_headers(@base_headers, query, config, email.provider_options)
+    with {:ok, raw_message} <- generate_raw_message_data(email, config) do
+      query = raw_message |> prepare_body(email, config) |> encode_body
+      url = base_url(config)
+      headers = prepare_headers(@base_headers, query, config, email.provider_options)
 
-    case Swoosh.ApiClient.post(url, headers, query, email) do
-      {:ok, 200, _headers, body} ->
-        {:ok, parse_response(body)}
+      case Swoosh.ApiClient.post(url, headers, query, email) do
+        {:ok, 200, _headers, body} ->
+          {:ok, parse_response(body)}
 
-      {:ok, code, _headers, body} when code > 399 ->
-        {:error, parse_error_response(body)}
+        {:ok, code, _headers, body} when code > 399 ->
+          {:error, parse_error_response(body)}
 
-      {_, reason} ->
-        {:error, reason}
+        {_, reason} ->
+          {:error, reason}
+      end
     end
   end
 
@@ -156,11 +158,11 @@ defmodule Swoosh.Adapters.AmazonSES do
     end
   end
 
-  defp prepare_body(email, config) do
+  defp prepare_body(raw_message, email, config) do
     %{}
     |> Map.put("Action", @action)
     |> Map.put("Version", Keyword.get(config, :version, @version))
-    |> Map.put("RawMessage.Data", generate_raw_message_data(email, config))
+    |> Map.put("RawMessage.Data", raw_message)
     |> prepare_source(config)
     |> prepare_source_arn(config)
     |> prepare_from_arn(config)
@@ -170,8 +172,25 @@ defmodule Swoosh.Adapters.AmazonSES do
   end
 
   defp encode_body(body) do
-    body |> Enum.sort() |> URI.encode_query()
+    body
+    |> Enum.sort()
+    |> Enum.map_join("&", fn
+      {"RawMessage.Data" = key, data} -> key <> "=" <> escape_base64(data)
+      pair -> URI.encode_query([pair])
+    end)
   end
+
+  # Base64 only uses `+`, `/` and `=` outside the characters that
+  # `URI.encode_query/1` keeps as they are. Escaping those three gives the
+  # same result in one pass that only appends to a binary, so the time stays
+  # the same whatever share of the message needs escaping.
+  defp escape_base64(data), do: escape_base64(data, <<>>)
+
+  defp escape_base64(<<"+", rest::binary>>, acc), do: escape_base64(rest, <<acc::binary, "%2B">>)
+  defp escape_base64(<<"/", rest::binary>>, acc), do: escape_base64(rest, <<acc::binary, "%2F">>)
+  defp escape_base64(<<"=", rest::binary>>, acc), do: escape_base64(rest, <<acc::binary, "%3D">>)
+  defp escape_base64(<<char, rest::binary>>, acc), do: escape_base64(rest, <<acc::binary, char>>)
+  defp escape_base64(<<>>, acc), do: acc
 
   defp prepare_configuration_set_name(body, %{provider_options: %{configuration_set_name: name}}) do
     Map.put(body, "ConfigurationSetName", name)
@@ -222,10 +241,9 @@ defmodule Swoosh.Adapters.AmazonSES do
   defp prepare_tags(body, _email), do: body
 
   defp generate_raw_message_data(email, config) do
-    email
-    |> SMTPHelper.body([{:keep_bcc, true} | config])
-    |> Base.encode64()
-    |> URI.encode()
+    with {:ok, message} <- SMTPHelper.safe_body(email, [{:keep_bcc, true} | config]) do
+      {:ok, Base.encode64(message)}
+    end
   end
 
   defp prepare_headers(headers, query, config, provider_options) do

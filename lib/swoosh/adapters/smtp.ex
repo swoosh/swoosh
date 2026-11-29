@@ -102,7 +102,7 @@ defmodule Swoosh.Adapters.SMTP do
     sender = Helpers.sender(email)
     recipients = all_recipients(email)
 
-    with {:ok, body} <- encode_body(email, config) do
+    with {:ok, body} <- Helpers.safe_body(email, config) do
       case :gen_smtp_client.send_blocking(
              {sender, recipients, body},
              gen_smtp_config(config)
@@ -112,20 +112,6 @@ defmodule Swoosh.Adapters.SMTP do
         {:error, reason} -> {:error, reason}
       end
     end
-  end
-
-  # mimemail matches `{:ok, _} = :smtp_util.parse_rfc5322_addresses/1`, so a
-  # malformed address surfaces as a MatchError carrying the parser's error.
-  defp encode_body(email, config) do
-    {:ok, Helpers.body(email, config)}
-  rescue
-    error in MatchError ->
-      case error.term do
-        # Drop the (always 1) line number so this matches {:error, {type, message}}.
-        {:error, {_line, type, message}} -> {:error, {type, message}}
-        {:error, _} = reason -> reason
-        _ -> reraise error, __STACKTRACE__
-      end
   end
 
   @config_transformations %{

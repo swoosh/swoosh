@@ -24,6 +24,26 @@ defmodule Swoosh.Adapters.MsGraphTest do
     {:ok, bypass: bypass, valid_email: valid_email, config: config}
   end
 
+  test "deliver/2 returns an error for a malformed address instead of raising",
+       %{config: config, valid_email: valid_email} do
+    # No Bypass expectation: any request to the API fails the test.
+    config = Keyword.put(config, :auth, fn -> flunk("fetched a token") end)
+
+    # Bcc is not rendered into the message, so it never reaches the address parser.
+    for email <- [
+          put_to(valid_email, "[foo]@bar.com"),
+          cc(valid_email, "[foo]@bar.com"),
+          reply_to(valid_email, "[foo]@bar.com"),
+          from(valid_email, "[foo]@bar.com")
+        ] do
+      assert {:error, {:smtp_rfc5322_parse, _}} = MsGraph.deliver(email, config)
+    end
+
+    email = to(valid_email, ~s("foo@bar.com))
+
+    assert {:error, {:smtp_rfc5322_scan, _}} = MsGraph.deliver(email, config)
+  end
+
   test "a sent email results in :ok", %{bypass: bypass, config: config, valid_email: email} do
     Bypass.expect(bypass, fn conn ->
       conn = parse(conn)
