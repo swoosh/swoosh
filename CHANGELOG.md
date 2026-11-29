@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### ✨ Features
+
+- Add the Cloudflare Email Sending adapter ([#1222](https://github.com/swoosh/swoosh/issues/1222)).
+
 ### 🐛 Bug Fixes
 
 - Sendmail, MsGraph: return `{:error, {type, message}}` from `deliver/2` for malformed addresses instead of raising `MatchError` @princemaple (#1263)
