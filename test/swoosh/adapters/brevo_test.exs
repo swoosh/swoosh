@@ -137,6 +137,30 @@ defmodule Swoosh.Adapters.BrevoTest do
     assert Brevo.deliver(email, config) == {:ok, %{id: "#{@example_message_id_1}"}}
   end
 
+  test "deliver/1 with sender_id returns :ok", %{
+    bypass: bypass,
+    config: config,
+    valid_email: email
+  } do
+    email = put_provider_option(email, :sender_id, 42)
+
+    Bypass.expect_once(bypass, "POST", "/v3/smtp/email", fn conn ->
+      conn = parse(conn)
+
+      assert conn.body_params == %{
+               "sender" => %{"id" => 42, "email" => "tony.stark@example.com"},
+               "to" => [%{"email" => "steve.rogers@example.com"}],
+               "htmlContent" => "<h1>Hello</h1>",
+               "textContent" => "Hello",
+               "subject" => "Hello, Avengers!"
+             }
+
+      make_response(conn)
+    end)
+
+    assert Brevo.deliver(email, config) == {:ok, %{id: "#{@example_message_id_1}"}}
+  end
+
   test "deliver/1 with template_id returns :ok", %{bypass: bypass, config: config} do
     email =
       new()
