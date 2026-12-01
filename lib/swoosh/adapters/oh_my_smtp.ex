@@ -35,7 +35,7 @@ defmodule Swoosh.Adapters.OhMySmtp do
 
   defp endpoint(config), do: config[:endpoint] || @endpoint
 
-  @deprecated "use Swoosh.Adapter.MailPace.deliver/2 instead"
+  @deprecated "use Swoosh.Adapters.MailPace.deliver/2 instead"
   def deliver(%Email{} = email, config \\ []) do
     Swoosh.Adapters.MailPace.deliver(
       email,
