@@ -181,16 +181,34 @@ defmodule Swoosh.Adapters.AmazonSES do
   end
 
   # Base64 only uses `+`, `/` and `=` outside the characters that
-  # `URI.encode_query/1` keeps as they are. Escaping those three gives the
-  # same result in one pass that only appends to a binary, so the time stays
-  # the same whatever share of the message needs escaping.
-  defp escape_base64(data), do: escape_base64(data, <<>>)
+  # `URI.encode_query/1` keeps as they are, so escaping those three gives the
+  # same result. `:binary.match/2` finds the next one, so the run before it is
+  # appended whole. Back-to-back ones are escaped without searching again.
+  #
+  # The last clause leaves the matched character for the first three to escape.
+  # They must cover the whole pattern, or it would recurse forever.
+  defp escape_base64(data),
+    do: escape_base64(data, :binary.compile_pattern(["+", "/", "="]), <<>>)
 
-  defp escape_base64(<<"+", rest::binary>>, acc), do: escape_base64(rest, <<acc::binary, "%2B">>)
-  defp escape_base64(<<"/", rest::binary>>, acc), do: escape_base64(rest, <<acc::binary, "%2F">>)
-  defp escape_base64(<<"=", rest::binary>>, acc), do: escape_base64(rest, <<acc::binary, "%3D">>)
-  defp escape_base64(<<char, rest::binary>>, acc), do: escape_base64(rest, <<acc::binary, char>>)
-  defp escape_base64(<<>>, acc), do: acc
+  defp escape_base64(<<"+", rest::binary>>, pattern, acc),
+    do: escape_base64(rest, pattern, <<acc::binary, "%2B">>)
+
+  defp escape_base64(<<"/", rest::binary>>, pattern, acc),
+    do: escape_base64(rest, pattern, <<acc::binary, "%2F">>)
+
+  defp escape_base64(<<"=", rest::binary>>, pattern, acc),
+    do: escape_base64(rest, pattern, <<acc::binary, "%3D">>)
+
+  defp escape_base64(data, pattern, acc) do
+    case :binary.match(data, pattern) do
+      {position, 1} ->
+        <<clean::binary-size(^position), rest::binary>> = data
+        escape_base64(rest, pattern, <<acc::binary, clean::binary>>)
+
+      :nomatch ->
+        <<acc::binary, data::binary>>
+    end
+  end
 
   defp prepare_configuration_set_name(body, %{provider_options: %{configuration_set_name: name}}) do
     Map.put(body, "ConfigurationSetName", name)
