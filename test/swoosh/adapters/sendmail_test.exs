@@ -73,6 +73,26 @@ defmodule Swoosh.Adapters.SendmailTest do
     refute File.exists?(Path.join(dir, "pwned"))
   end
 
+  test "deliver/2 returns an error for a malformed address instead of raising",
+       %{valid_email: valid_email} do
+    # Spawning this path raises, so an error tuple means nothing was spawned.
+    config = [cmd_path: "/nonexistent/sendmail"]
+
+    for email <- [
+          put_to(valid_email, "[foo]@bar.com"),
+          cc(valid_email, "[foo]@bar.com"),
+          bcc(valid_email, "[foo]@bar.com"),
+          reply_to(valid_email, "[foo]@bar.com"),
+          from(valid_email, "[foo]@bar.com")
+        ] do
+      assert {:error, {:smtp_rfc5322_parse, _}} = Sendmail.deliver(email, config)
+    end
+
+    email = to(valid_email, ~s("foo@bar.com))
+
+    assert {:error, {:smtp_rfc5322_scan, _}} = Sendmail.deliver(email, config)
+  end
+
   test "deliver/2 raises when cmd_path is not an executable", %{valid_email: email} do
     assert_raise ErlangError, fn ->
       Sendmail.deliver(email, cmd_path: "/nonexistent/sendmail")

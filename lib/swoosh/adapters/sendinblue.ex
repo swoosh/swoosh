@@ -30,7 +30,7 @@ defmodule Swoosh.Adapters.Sendinblue do
       |> to("shushu@example.com")
       |> subject("Hello, Wally!")
       |> text_body("Hello")
-      |> put_provider_option(:id, 42)
+      |> put_provider_option(:sender_id, 42)
       |> put_provider_option(:template_id, 42)
       |> put_provider_option(:params, %{param1: "a", param2: 123})
       |> put_provider_option(:tags, ["tag_1", "tag_2"])
