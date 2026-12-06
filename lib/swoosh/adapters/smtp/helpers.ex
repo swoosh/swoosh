@@ -117,12 +117,20 @@ defmodule Swoosh.Adapters.SMTP.Helpers do
        ) do
     case {text_body, html_body} do
       {text_body, nil} ->
-        {"text", "plain", add_content_type_header(headers, "text/plain; charset=\"utf-8\""),
-         text_body}
+        headers =
+          headers
+          |> add_content_type_header("text/plain; charset=\"utf-8\"")
+          |> put_base64_for_long_lines(text_body)
+
+        {"text", "plain", headers, text_body}
 
       {nil, html_body} ->
-        {"text", "html", add_content_type_header(headers, "text/html; charset=\"utf-8\""),
-         html_body}
+        headers =
+          headers
+          |> add_content_type_header("text/html; charset=\"utf-8\"")
+          |> put_base64_for_long_lines(html_body)
+
+        {"text", "html", headers, html_body}
 
       {text_body, html_body} ->
         parts = [
@@ -181,7 +189,7 @@ defmodule Swoosh.Adapters.SMTP.Helpers do
 
   defp prepare_part(subtype, content, config) do
     subtype_string = to_string(subtype)
-    transfer_encoding = Keyword.get(config, :transfer_encoding, "quoted-printable")
+    transfer_encoding = text_transfer_encoding(content, config)
 
     {"text", subtype_string,
      [
@@ -189,6 +197,36 @@ defmodule Swoosh.Adapters.SMTP.Helpers do
        {"Content-Transfer-Encoding", transfer_encoding}
      ], @content_params, content}
   end
+
+  defp text_transfer_encoding(content, config) do
+    if long_line?(content) do
+      "base64"
+    else
+      Keyword.get(config, :transfer_encoding, "quoted-printable")
+    end
+  end
+
+  defp put_base64_for_long_lines(headers, content) do
+    if long_line?(content) do
+      headers
+      |> Enum.reject(fn {name, _value} ->
+        String.downcase(name) == "content-transfer-encoding"
+      end)
+      |> then(&[{"Content-Transfer-Encoding", "base64"} | &1])
+    else
+      headers
+    end
+  end
+
+  @max_smtp_line_length 998
+
+  defp long_line?(content) when is_binary(content) do
+    content
+    |> String.split(~r/\r\n|\r|\n/)
+    |> Enum.any?(&(byte_size(&1) > @max_smtp_line_length))
+  end
+
+  defp long_line?(_content), do: false
 
   defp html_with_line_attachments(html_part, []), do: html_part
 
