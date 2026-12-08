@@ -220,7 +220,7 @@ defmodule Swoosh.Adapters.ZeptoMail do
       Enum.map(inline_attachments, fn inline_attachment ->
         inline_attachment
         |> prepare_file()
-        |> Map.put(:cid, inline_attachment.cid)
+        |> Map.put(:cid, inline_attachment.cid || inline_attachment.filename)
       end)
 
     Map.put(body, :inline_images, inline_images)

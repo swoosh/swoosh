@@ -247,7 +247,7 @@ defmodule Swoosh.Adapters.Postmark do
         attachment_data
 
       :inline ->
-        Map.put(attachment_data, "ContentID", "cid:#{attachment.cid}")
+        Map.put(attachment_data, "ContentID", "cid:#{attachment.cid || attachment.filename}")
     end
   end
 

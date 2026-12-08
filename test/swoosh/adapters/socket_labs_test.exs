@@ -60,6 +60,37 @@ defmodule Swoosh.Adapters.SocketLabsTest do
              {:ok, %{response_code: "Success", message_results: [], receipt: nil}}
   end
 
+  test "deliver/1 with inline attachments uses each cid, or the filename without one", %{
+    bypass: bypass,
+    config: config,
+    valid_email: email
+  } do
+    email =
+      email
+      |> attachment(
+        Swoosh.Attachment.new("test/support/attachment.txt", type: :inline, cid: "custom-cid")
+      )
+      |> attachment(
+        Swoosh.Attachment.new({:data, "image-data"},
+          filename: "logo.png",
+          content_type: "image/png",
+          type: :inline
+        )
+      )
+
+    Bypass.expect(bypass, fn conn ->
+      conn = parse(conn)
+      [message] = conn.body_params["Messages"]
+      content_ids = Map.new(message["Attachments"], &{&1["Name"], &1["ContentId"]})
+      assert content_ids == %{"attachment.txt" => "custom-cid", "logo.png" => "logo.png"}
+
+      Plug.Conn.resp(conn, 200, @success_response)
+    end)
+
+    assert SocketLabs.deliver(email, config) ==
+             {:ok, %{response_code: "Success", message_results: [], receipt: nil}}
+  end
+
   test "deliver/1 with all fields returns :ok", %{bypass: bypass, config: config} do
     email =
       new()

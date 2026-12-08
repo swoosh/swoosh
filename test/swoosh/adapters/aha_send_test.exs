@@ -335,6 +335,35 @@ defmodule Swoosh.Adapters.AhaSendTest do
     assert AhaSend.deliver(email, config) == success_result()
   end
 
+  test "deliver/1 with inline attachments uses each cid, or the filename without one", %{
+    bypass: bypass,
+    config: config,
+    valid_email: email
+  } do
+    email =
+      email
+      |> attachment(
+        Swoosh.Attachment.new("test/support/attachment.txt", type: :inline, cid: "custom-cid")
+      )
+      |> attachment(
+        Swoosh.Attachment.new({:data, "image-data"},
+          filename: "logo.png",
+          content_type: "image/png",
+          type: :inline
+        )
+      )
+
+    Bypass.expect_once(bypass, "POST", @messages_path, fn conn ->
+      conn = parse(conn)
+      content_ids = Map.new(conn.body_params["attachments"], &{&1["file_name"], &1["content_id"]})
+      assert content_ids == %{"attachment.txt" => "custom-cid", "logo.png" => "logo.png"}
+
+      make_response(conn)
+    end)
+
+    assert AhaSend.deliver(email, config) == success_result()
+  end
+
   test "deliver/1 with provider options", %{bypass: bypass, config: config} do
     email =
       new()
