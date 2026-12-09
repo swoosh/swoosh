@@ -4,7 +4,7 @@ defmodule Swoosh.Adapters.TeneoTest do
   import Swoosh.Email
   alias Swoosh.Adapters.Teneo
 
-  @example_message_id "<3f9c0a@yourdomain.be>"
+  @example_message_id "mid-3f9c0a@tlsrelay.teneo.be"
 
   setup do
     bypass = Bypass.open()

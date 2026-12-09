@@ -5,7 +5,7 @@ defmodule Swoosh.Adapters.Teneo do
   Teneo is a Belgian SMTP relay. The submission API sends over HTTPS and uses the
   same relay account, IP addresses and delivery log as SMTP.
 
-  For reference: [Teneo submission API](https://www.teneo.be)
+  For reference: [Teneo submission API](https://console.teneo.be/docs/send-api)
 
   **This adapter requires an API Client.** Swoosh comes with Hackney, Finch and Req out of the box.
   See the [installation section](https://hexdocs.pm/swoosh/Swoosh.html#module-installation)
@@ -68,7 +68,7 @@ defmodule Swoosh.Adapters.Teneo do
   itself and checks `success`:
 
     * `{:ok, %{id: message_id}}` when the message was accepted. `message_id` is the
-      Message-ID header with angle brackets.
+      Message-ID of the accepted message.
     * `{:error, {status, body}}` when it was not. For an answer with `"success": 0`, `body`
       is the decoded JSON, for example `%{"success" => 0, "error" => "incorrect username/password",
       "result_reason" => "request_error"}`.
@@ -77,7 +77,7 @@ defmodule Swoosh.Adapters.Teneo do
 
   Attachments are sent base64 encoded. The API treats an attachment as inline unless told
   otherwise, so the adapter sends `content_disposition` explicitly. For an inline image,
-  use `type: :inline` with a `cid`:
+  use `type: :inline` with a `cid`, written without angle brackets:
 
       attachment(
         Swoosh.Attachment.new({:data, File.read!("logo.png")},
