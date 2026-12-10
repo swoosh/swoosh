@@ -136,15 +136,43 @@ defmodule Swoosh.Adapters.TeneoTest do
       new()
       |> from("tony.stark@example.com")
       |> to("steve.rogers@example.com")
-      |> reply_to({"ZoÃ«", "zoe@example.com"})
+      |> reply_to({"Zoë", "zoe@example.com"})
       |> text_body("Hello")
 
     Bypass.expect_once(bypass, "POST", "/api/v1/send.json", fn conn ->
       conn = parse(conn)
 
       assert conn.body_params["message"]["headers"] == %{
-               "Reply-To" => "=?UTF-8?B?#{Base.encode64("ZoÃ«")}?= <zoe@example.com>"
+               "Reply-To" => "=?UTF-8?B?#{Base.encode64("Zoë")}?= <zoe@example.com>"
              }
+
+      accepted(conn)
+    end)
+
+    assert Teneo.deliver(email, config) == {:ok, %{id: @example_message_id}}
+  end
+
+  test "reply-to cannot add a header through a line break", %{bypass: bypass, config: config} do
+    email =
+      new()
+      |> from("tony.stark@example.com")
+      |> to("steve.rogers@example.com")
+      |> reply_to([
+        {"Eve\r\nBcc: victim@example.com", "eve@example.com"},
+        {"", "mallory@example.com\r\nBcc: victim@example.com"}
+      ])
+      |> text_body("Hello")
+
+    Bypass.expect_once(bypass, "POST", "/api/v1/send.json", fn conn ->
+      conn = parse(conn)
+      reply_to = conn.body_params["message"]["headers"]["Reply-To"]
+
+      refute reply_to =~ "\r"
+      refute reply_to =~ "\n"
+
+      assert reply_to ==
+               "=?UTF-8?B?#{Base.encode64("Eve\r\nBcc: victim@example.com")}?= <eve@example.com>, " <>
+                 "mallory@example.comBcc: victim@example.com"
 
       accepted(conn)
     end)
@@ -282,6 +310,31 @@ defmodule Swoosh.Adapters.TeneoTest do
                  "content_disposition" => "attachment"
                }
              ]
+
+      accepted(conn)
+    end)
+
+    assert Teneo.deliver(email, config) == {:ok, %{id: @example_message_id}}
+  end
+
+  test "attachments without a content type or cid get defaults", %{
+    bypass: bypass,
+    config: config,
+    valid_email: email
+  } do
+    email =
+      email
+      |> attachment(Swoosh.Attachment.new({:data, "pdf"}, filename: "report.pdf"))
+      |> attachment(Swoosh.Attachment.new({:data, "png"}, filename: "logo.png", type: :inline))
+
+    Bypass.expect_once(bypass, "POST", "/api/v1/send.json", fn conn ->
+      conn = parse(conn)
+      attachments = Map.new(conn.body_params["message"]["attachments"], &{&1["filename"], &1})
+
+      assert attachments["report.pdf"]["content_type"] == "application/pdf"
+      refute Map.has_key?(attachments["report.pdf"], "content_id")
+      assert attachments["logo.png"]["content_type"] == "image/png"
+      assert attachments["logo.png"]["content_id"] == "logo.png"
 
       accepted(conn)
     end)

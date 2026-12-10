@@ -77,7 +77,8 @@ defmodule Swoosh.Adapters.Teneo do
 
   Attachments are sent base64 encoded. The API treats an attachment as inline unless told
   otherwise, so the adapter sends `content_disposition` explicitly. For an inline image,
-  use `type: :inline` with a `cid`, written without angle brackets:
+  use `type: :inline` with a `cid`, written without angle brackets. An inline attachment
+  without a `cid` uses its filename.
 
       attachment(
         Swoosh.Attachment.new({:data, File.read!("logo.png")},
@@ -101,6 +102,7 @@ defmodule Swoosh.Adapters.Teneo do
 
   defp base_url(config), do: config[:base_url] || @base_url
 
+  @impl true
   def deliver(%Email{} = email, config \\ []) do
     headers = [
       {"Accept", "application/json"},
@@ -240,26 +242,37 @@ defmodule Swoosh.Adapters.Teneo do
   defp format_attachment(attachment) do
     %{
       "filename" => attachment.filename,
-      "content_type" => attachment.content_type,
+      "content_type" => attachment.content_type || MIME.from_path(attachment.filename || ""),
       "content_base64" => Swoosh.Attachment.get_content(attachment, :base64),
       "content_disposition" => Atom.to_string(attachment.type)
     }
-    |> put_present("content_id", attachment.cid)
+    |> put_present("content_id", content_id(attachment))
   end
 
-  defp format_address_header({name, address}) when name in [nil, ""], do: address
-  defp format_address_header({name, address}), do: "#{encode_display_name(name)} <#{address}>"
-  defp format_address_header(address) when is_binary(address), do: address
+  defp content_id(%{type: :inline, cid: nil, filename: filename}), do: filename
+  defp content_id(%{cid: cid}), do: cid
+
+  # The relay takes header values as they are, so a line break in a name or address
+  # would start a new header.
+  defp format_address_header({name, address}) when name in [nil, ""], do: strip_controls(address)
+
+  defp format_address_header({name, address}),
+    do: "#{encode_display_name(name)} <#{strip_controls(address)}>"
+
+  defp format_address_header(address) when is_binary(address), do: strip_controls(address)
+
+  defp strip_controls(string), do: String.replace(string, ~r/[\x00-\x1F\x7F]/, "")
 
   defp encode_display_name(name) do
-    if ascii?(name) do
+    if printable_ascii?(name) do
       ~s("#{name |> String.replace("\\", "\\\\") |> String.replace("\"", "\\\"")}")
     else
       "=?UTF-8?B?#{Base.encode64(name)}?="
     end
   end
 
-  defp ascii?(string), do: string |> :binary.bin_to_list() |> Enum.all?(&(&1 < 128))
+  defp printable_ascii?(string),
+    do: string |> :binary.bin_to_list() |> Enum.all?(&(&1 in 32..126))
 
   defp put_present(map, _key, nil), do: map
   defp put_present(map, _key, ""), do: map
