@@ -50,10 +50,10 @@ defmodule Swoosh.Adapters.Teneo do
   ## Provider Options
 
     * `tag` (string) - a label for the message. Sent as the `X-Tag` header and returned in
-      every webhook event for the message.
+      the delivered, bounced, expired, dropped and complained webhook events.
 
     * `metadata` (map) - custom data. Sent as the `X-Metadata` header, encoded as JSON, and
-      returned in every webhook event for the message. Teneo keeps at most 1000 bytes.
+      returned in the same webhook events as `tag`. Teneo keeps at most 1000 bytes.
 
     * `idempotence_key` (string) - any string unique to this message. A second request with
       the same key within 4 hours is not sent again. Use it whenever you retry.
