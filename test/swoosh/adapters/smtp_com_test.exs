@@ -44,7 +44,9 @@ defmodule Swoosh.Adapters.SMTPComTest do
                  "to" => [%{"name" => "Recipient", "address" => "recipient@example.com"}]
                },
                "body" => %{
-                 "parts" => [%{"type" => "text/html", "content" => "<h1>Hello</h1>"}]
+                 "parts" => [
+                   %{"type" => "text/html", "charset" => "UTF-8", "content" => "<h1>Hello</h1>"}
+                 ]
                }
              }
 
@@ -93,8 +95,8 @@ defmodule Swoosh.Adapters.SMTPComTest do
                },
                "body" => %{
                  "parts" => [
-                   %{"type" => "text/plain", "content" => "Hello"},
-                   %{"type" => "text/html", "content" => "<h1>Hello</h1>"}
+                   %{"type" => "text/plain", "charset" => "UTF-8", "content" => "Hello"},
+                   %{"type" => "text/html", "charset" => "UTF-8", "content" => "<h1>Hello</h1>"}
                  ]
                },
                "custom_headers" => %{"X-Custom" => "custom-value"}

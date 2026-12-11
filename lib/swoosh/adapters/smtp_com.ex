@@ -166,7 +166,7 @@ defmodule Swoosh.Adapters.SMTPCom do
   defp prepare_parts(body, %{text_body: text, html_body: html}) do
     parts =
       for {type, content} <- [{"text/plain", text}, {"text/html", html}], content != nil do
-        %{"type" => type, "content" => content}
+        %{"type" => type, "charset" => "UTF-8", "content" => content}
       end
 
     case parts do
