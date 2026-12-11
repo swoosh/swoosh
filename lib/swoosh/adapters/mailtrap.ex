@@ -178,7 +178,7 @@ defmodule Swoosh.Adapters.Mailtrap do
 
         extra =
           case attachment.type do
-            :inline -> %{disposition: "inline", content_id: attachment.filename}
+            :inline -> %{disposition: "inline", content_id: attachment.cid || attachment.filename}
             :attachment -> %{disposition: "attachment"}
           end
 

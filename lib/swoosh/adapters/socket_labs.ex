@@ -169,7 +169,7 @@ defmodule Swoosh.Adapters.SocketLabs do
           "Name" => attachment.filename,
           "ContentType" => attachment.content_type,
           "Content" => Swoosh.Attachment.get_content(attachment, :base64),
-          "ContentId" => attachment.filename
+          "ContentId" => attachment.cid || attachment.filename
         }
       end)
 

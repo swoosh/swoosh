@@ -189,19 +189,23 @@ defmodule Swoosh.Adapters.Mailgun do
       to_string(type),
       [],
       content_type: attachment.content_type,
-      filename: attachment.filename
+      filename: attachment_name(attachment)
     )
   end
 
   defp prepare_file(%{type: type} = attachment) do
     Multipart.Part.file_content_field(
-      attachment.filename,
+      attachment_name(attachment),
       attachment.data,
       to_string(type),
       [],
       content_type: attachment.content_type
     )
   end
+
+  # Mailgun uses an inline file's name as its Content-ID
+  defp attachment_name(%{type: :inline} = attachment), do: attachment.cid || attachment.filename
+  defp attachment_name(attachment), do: attachment.filename
 
   defp prepare_from(body, %{from: from}), do: Map.put(body, :from, render_recipient(from))
 

@@ -143,10 +143,14 @@ defmodule Swoosh.Adapters.SMTP2GO do
   defp prepare_attachment(attachment) do
     %{
       "mimetype" => attachment.content_type,
-      "filename" => attachment.filename,
+      "filename" => attachment_name(attachment),
       "fileblob" => Attachment.get_content(attachment, :base64)
     }
   end
+
+  # SMTP2GO uses an inline image's filename as its Content-ID
+  defp attachment_name(%{type: :inline} = attachment), do: attachment.cid || attachment.filename
+  defp attachment_name(attachment), do: attachment.filename
 
   defp prepare_recipients(recipients),
     do: Enum.map(recipients, &prepare_recipient(&1))

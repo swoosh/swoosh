@@ -287,10 +287,10 @@ defmodule Swoosh.Adapters.Resend do
           content: Swoosh.Attachment.get_content(attachment, :base64)
         }
 
-        # Only add content_id for inline attachments (type: :inline with cid)
-        case {attachment.type, attachment.cid} do
-          {:inline, cid} when not is_nil(cid) ->
-            Map.put(attachment_data, "content_id", cid)
+        # Only add content_id for inline attachments
+        case attachment.type do
+          :inline ->
+            Map.put(attachment_data, "content_id", attachment.cid || attachment.filename)
 
           _ ->
             attachment_data

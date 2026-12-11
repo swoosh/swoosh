@@ -150,13 +150,56 @@ defmodule Swoosh.Adapters.MailPaceTest do
             "name" => "attachment.txt",
             "content" => attachment_content,
             "content_type" => "text/plain",
-            "cid" => "attachment-cid"
+            "cid" => "<attachment-cid>"
           }
         ]
       }
 
       assert body_params == conn.body_params
       assert "POST" == conn.method
+
+      Plug.Conn.resp(conn, 200, @success_response)
+    end)
+
+    assert {:ok, Swoosh.json_library().decode!(@success_response)} ==
+             MailPace.deliver(email, config)
+  end
+
+  test "deliver/1 with inline attachments uses each cid, or the filename without one", %{
+    bypass: bypass,
+    config: config,
+    valid_email: email
+  } do
+    email =
+      email
+      |> attachment(
+        Swoosh.Attachment.new("test/support/attachment.txt", type: :inline, cid: "custom-cid")
+      )
+      |> attachment(
+        Swoosh.Attachment.new({:data, "image-data"},
+          filename: "logo.png",
+          content_type: "image/png",
+          type: :inline
+        )
+      )
+      |> attachment(
+        Swoosh.Attachment.new({:data, "image-data"},
+          filename: "banner.png",
+          content_type: "image/png",
+          type: :inline,
+          cid: "<banner@example.com>"
+        )
+      )
+
+    Bypass.expect(bypass, fn conn ->
+      conn = parse(conn)
+      cids = Map.new(conn.body_params["attachments"], &{&1["name"], &1["cid"]})
+
+      assert cids == %{
+               "attachment.txt" => "<custom-cid>",
+               "logo.png" => "<logo.png>",
+               "banner.png" => "<banner@example.com>"
+             }
 
       Plug.Conn.resp(conn, 200, @success_response)
     end)

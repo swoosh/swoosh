@@ -362,6 +362,36 @@ defmodule Swoosh.Adapters.MailtrapTest do
              {:ok, %{ids: ["0c7fd939-02cf-11ed-88c2-0a58a9feac02"]}}
   end
 
+  test "deliver/1 with inline attachments uses each cid, or the filename without one", %{
+    bypass: bypass,
+    config: config,
+    valid_email: email
+  } do
+    email =
+      email
+      |> attachment(
+        Swoosh.Attachment.new("test/support/attachment.txt", type: :inline, cid: "custom-cid")
+      )
+      |> attachment(
+        Swoosh.Attachment.new({:data, "image-data"},
+          filename: "logo.png",
+          content_type: "image/png",
+          type: :inline
+        )
+      )
+
+    Bypass.expect(bypass, fn conn ->
+      conn = parse(conn)
+      content_ids = Map.new(conn.body_params["attachments"], &{&1["filename"], &1["content_id"]})
+      assert content_ids == %{"attachment.txt" => "custom-cid", "logo.png" => "logo.png"}
+
+      Plug.Conn.resp(conn, 200, @success_response)
+    end)
+
+    assert Mailtrap.deliver(email, config) ==
+             {:ok, %{ids: ["0c7fd939-02cf-11ed-88c2-0a58a9feac02"]}}
+  end
+
   test "deliver/1 with sandbox config returns :ok", %{bypass: bypass, config: config} do
     email =
       new()

@@ -209,9 +209,13 @@ defmodule Swoosh.Adapters.Mandrill do
   defp prepare_attachments_structure(attachments) do
     Enum.map(attachments, fn attachment ->
       content = Swoosh.Attachment.get_content(attachment, :base64)
-      %{type: attachment.content_type, name: attachment.filename, content: content}
+      %{type: attachment.content_type, name: attachment_name(attachment), content: content}
     end)
   end
+
+  # Mandrill uses an inline image's name as its Content-ID
+  defp attachment_name(%{type: :inline} = attachment), do: attachment.cid || attachment.filename
+  defp attachment_name(attachment), do: attachment.filename
 
   defp prepare_recipients(body, recipients, type \\ "to") do
     recipients =
