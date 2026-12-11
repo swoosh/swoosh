@@ -352,11 +352,24 @@ defmodule Swoosh.Adapters.AhaSendTest do
           type: :inline
         )
       )
+      |> attachment(
+        Swoosh.Attachment.new({:data, "image-data"},
+          filename: "banner.png",
+          content_type: "image/png",
+          type: :inline,
+          cid: "<banner@example.com>"
+        )
+      )
 
     Bypass.expect_once(bypass, "POST", @messages_path, fn conn ->
       conn = parse(conn)
       content_ids = Map.new(conn.body_params["attachments"], &{&1["file_name"], &1["content_id"]})
-      assert content_ids == %{"attachment.txt" => "<custom-cid>", "logo.png" => "<logo.png>"}
+
+      assert content_ids == %{
+               "attachment.txt" => "<custom-cid>",
+               "logo.png" => "<logo.png>",
+               "banner.png" => "<banner@example.com>"
+             }
 
       make_response(conn)
     end)

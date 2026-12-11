@@ -107,7 +107,7 @@ defmodule Swoosh.Adapters.MailPace do
         }
 
         if attachment.type == :inline do
-          Map.put(attachment_object, :cid, "<#{attachment.cid || attachment.filename}>")
+          Map.put(attachment_object, :cid, bracket_cid(attachment.cid || attachment.filename))
         else
           attachment_object
         end
@@ -119,4 +119,7 @@ defmodule Swoosh.Adapters.MailPace do
   defp endpoint(config), do: config[:endpoint] || @endpoint
 
   defp server_token_key(config), do: config[:server_token_key] || @server_token_key
+
+  # A cid that is already bracketed is not wrapped a second time
+  defp bracket_cid(cid), do: "<#{cid |> String.trim_leading("<") |> String.trim_trailing(">")}>"
 end

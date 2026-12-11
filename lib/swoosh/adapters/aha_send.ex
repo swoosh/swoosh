@@ -224,7 +224,7 @@ defmodule Swoosh.Adapters.AhaSend do
 
       :inline ->
         Map.merge(prepared, %{
-          "content_id" => "<#{attachment.cid || attachment.filename}>",
+          "content_id" => bracket_cid(attachment.cid || attachment.filename),
           "content_disposition" => "inline"
         })
     end
@@ -321,4 +321,7 @@ defmodule Swoosh.Adapters.AhaSend do
       error: message["error"]
     }
   end
+
+  # A cid that is already bracketed is not wrapped a second time
+  defp bracket_cid(cid), do: "<#{cid |> String.trim_leading("<") |> String.trim_trailing(">")}>"
 end
