@@ -150,7 +150,7 @@ defmodule Swoosh.Adapters.MailPaceTest do
             "name" => "attachment.txt",
             "content" => attachment_content,
             "content_type" => "text/plain",
-            "cid" => "attachment-cid"
+            "cid" => "<attachment-cid>"
           }
         ]
       }
@@ -186,7 +186,7 @@ defmodule Swoosh.Adapters.MailPaceTest do
     Bypass.expect(bypass, fn conn ->
       conn = parse(conn)
       cids = Map.new(conn.body_params["attachments"], &{&1["name"], &1["cid"]})
-      assert cids == %{"attachment.txt" => "custom-cid", "logo.png" => "logo.png"}
+      assert cids == %{"attachment.txt" => "<custom-cid>", "logo.png" => "<logo.png>"}
 
       Plug.Conn.resp(conn, 200, @success_response)
     end)

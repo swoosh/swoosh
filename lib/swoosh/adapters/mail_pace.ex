@@ -107,7 +107,7 @@ defmodule Swoosh.Adapters.MailPace do
         }
 
         if attachment.type == :inline do
-          Map.put(attachment_object, :cid, attachment.cid || attachment.filename)
+          Map.put(attachment_object, :cid, "<#{attachment.cid || attachment.filename}>")
         else
           attachment_object
         end

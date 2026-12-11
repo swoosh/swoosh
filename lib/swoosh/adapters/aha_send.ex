@@ -224,7 +224,7 @@ defmodule Swoosh.Adapters.AhaSend do
 
       :inline ->
         Map.merge(prepared, %{
-          "content_id" => attachment.cid || attachment.filename,
+          "content_id" => "<#{attachment.cid || attachment.filename}>",
           "content_disposition" => "inline"
         })
     end

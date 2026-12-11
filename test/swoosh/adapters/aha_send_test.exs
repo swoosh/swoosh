@@ -322,7 +322,7 @@ defmodule Swoosh.Adapters.AhaSendTest do
                "attachments" => [
                  %{
                    "file_name" => "logo.png",
-                   "content_id" => "logo",
+                   "content_id" => "<logo>",
                    "content_disposition" => "inline",
                    "base64" => true
                  }
@@ -356,7 +356,7 @@ defmodule Swoosh.Adapters.AhaSendTest do
     Bypass.expect_once(bypass, "POST", @messages_path, fn conn ->
       conn = parse(conn)
       content_ids = Map.new(conn.body_params["attachments"], &{&1["file_name"], &1["content_id"]})
-      assert content_ids == %{"attachment.txt" => "custom-cid", "logo.png" => "logo.png"}
+      assert content_ids == %{"attachment.txt" => "<custom-cid>", "logo.png" => "<logo.png>"}
 
       make_response(conn)
     end)
