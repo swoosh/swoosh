@@ -270,9 +270,13 @@ defmodule Swoosh.TestAssertionsTest do
     end
 
     test "refute email sent preserves a variable pattern expanded by a macro" do
+      subject = "Other"
+
       assert_raise ExUnit.AssertionError, fn ->
-        refute_email_sent(subject: var!(_subject))
+        refute_email_sent(subject: var!(subject))
       end
+
+      assert subject == "Other"
     end
 
     test "refute email sent with a function call inside a binary" do
