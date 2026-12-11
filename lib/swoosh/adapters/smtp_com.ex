@@ -183,7 +183,7 @@ defmodule Swoosh.Adapters.SMTPCom do
 
   defp prepare_attachment(%Attachment{} = attachment) do
     prepared = %{
-      "type" => attachment.content_type || MIME.from_path(attachment.filename),
+      "type" => attachment.content_type || MIME.from_path(attachment.filename || ""),
       "filename" => attachment.filename,
       "encoding" => "base64",
       "content" => Attachment.get_content(attachment, :base64),

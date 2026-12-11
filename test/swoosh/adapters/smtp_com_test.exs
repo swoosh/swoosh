@@ -202,6 +202,23 @@ defmodule Swoosh.Adapters.SMTPComTest do
     assert {:ok, %{id: "msg-123"}} = SMTPCom.deliver(email, config)
   end
 
+  test "deliver/1 with an attachment that has no filename or content type", %{
+    bypass: bypass,
+    config: config,
+    valid_email: email
+  } do
+    email = attachment(email, Attachment.new({:data, "file content"}))
+
+    Bypass.expect_once(bypass, "POST", "/messages", fn conn ->
+      assert [%{"type" => "application/octet-stream"}] =
+               parse(conn).body_params["body"]["attachments"]
+
+      resp(conn, 200, @success_response)
+    end)
+
+    assert {:ok, %{id: "msg-123"}} = SMTPCom.deliver(email, config)
+  end
+
   test "deliver/1 reads the message id from a msg_id field", %{
     bypass: bypass,
     config: config,
