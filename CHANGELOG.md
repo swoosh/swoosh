@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### ✨ Features
+
+- Add the SMTP.com adapter @capoccias (#1275)
+
 ## 1.31.1
 
 ### 🔒 Security
