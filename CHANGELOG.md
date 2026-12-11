@@ -9,13 +9,6 @@ Fixes SMTP command injection and email header injection ([GHSA-qvfg-97fv-4gh6](h
 - SMTP, ProtonBridge, Sendmail, AmazonSES, ExAwsAmazonSES, MsGraph: `deliver/2` returns `{:error, reason}` for control characters in addresses (including the `Sender` header) and header names, and for line breaks or NUL in attachment content types and custom `Content-Type` / `Content-Disposition` header values
 - Gmail, Mua: `deliver/2` also returns `{:error, reason}` for line breaks or NUL in the subject, header values, display names, attachment filenames and content IDs, including deliberately folded header values
 
-### ⛓️ Dependency
-
-- build(deps): bump finch to 0.25.0 and bandit to 1.15.0 (#1271)
-- build(deps): bump telemetry from 1.4.2 to 1.4.3 (#1246)
-- build(deps): bump plug from 1.20.3 to 1.20.4 (#1252)
-- build(deps-dev): bump ex_doc from 0.40.4 to 0.40.5 (#1254)
-
 ## 1.31.0
 
 ### ✨ Features
