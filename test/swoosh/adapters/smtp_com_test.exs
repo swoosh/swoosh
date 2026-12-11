@@ -7,7 +7,7 @@ defmodule Swoosh.Adapters.SMTPComTest do
   alias Swoosh.Adapters.SMTPCom
   alias Swoosh.Attachment
 
-  @success_response ~s({"status": "success", "data": {"message": "message queued for delivery, msg_id: msg-123"}})
+  @success_response ~s({"status": "success", "data": {"message": "accepted, msg_id: msg-123"}})
 
   setup do
     bypass = Bypass.open()
@@ -177,6 +177,51 @@ defmodule Swoosh.Adapters.SMTPComTest do
     end)
 
     assert {:ok, %{id: "msg-123"}} = SMTPCom.deliver(email, config)
+  end
+
+  test "deliver/1 infers a missing attachment content type from the filename", %{
+    bypass: bypass,
+    config: config,
+    valid_email: email
+  } do
+    email =
+      email
+      |> attachment(Attachment.new({:data, "file content"}, filename: "report.txt"))
+      |> attachment(Attachment.new({:data, "image data"}, filename: "logo.png"))
+      |> attachment(Attachment.new({:data, "unknown"}, filename: "blob"))
+
+    Bypass.expect_once(bypass, "POST", "/messages", fn conn ->
+      types = Enum.map(parse(conn).body_params["body"]["attachments"], & &1["type"])
+      assert types == ["application/octet-stream", "image/png", "text/plain"]
+
+      resp(conn, 200, @success_response)
+    end)
+
+    assert {:ok, %{id: "msg-123"}} = SMTPCom.deliver(email, config)
+  end
+
+  test "deliver/1 reads the message id from a msg_id field", %{
+    bypass: bypass,
+    config: config,
+    valid_email: email
+  } do
+    Bypass.expect_once(bypass, "POST", "/messages", fn conn ->
+      resp(conn, 200, ~s({"status": "success", "data": {"msg_id": "msg-456"}}))
+    end)
+
+    assert SMTPCom.deliver(email, config) == {:ok, %{id: "msg-456"}}
+  end
+
+  test "deliver/1 with a message that has no message id", %{
+    bypass: bypass,
+    config: config,
+    valid_email: email
+  } do
+    Bypass.expect_once(bypass, "POST", "/messages", fn conn ->
+      resp(conn, 200, ~s({"status": "success", "data": {"message": "accepted"}}))
+    end)
+
+    assert SMTPCom.deliver(email, config) == {:ok, %{}}
   end
 
   test "deliver/1 without a message id in the response", %{

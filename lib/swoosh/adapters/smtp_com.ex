@@ -102,14 +102,21 @@ defmodule Swoosh.Adapters.SMTPCom do
 
   defp handle_response({:error, reason}), do: {:error, reason}
 
-  # SMTP.com responds with e.g. `{"status": "success", "data": {"message": "... msg_id: <id>"}}`
+  # SMTP.com v4 responds with `{"status": "success", "data": {"message": "accepted, msg_id: <id>"}}`.
+  # A `data.msg_id` field, as described by the official JavaScript client, is read first.
   defp parse_success(body) do
-    with {:ok, %{"data" => %{"message" => message}}} when is_binary(message) <-
-           Swoosh.json_library().decode(body),
-         [_, id] <- Regex.run(~r/msg_id:\s*(\S+)/, message) do
-      %{id: id}
-    else
-      _ -> %{}
+    case Swoosh.json_library().decode(body) do
+      {:ok, %{"data" => %{"msg_id" => id}}} when is_binary(id) and id != "" ->
+        %{id: id}
+
+      {:ok, %{"data" => %{"message" => message}}} when is_binary(message) ->
+        case Regex.run(~r/msg_id:\s*(\S+)/, message) do
+          [_, id] -> %{id: id}
+          nil -> %{}
+        end
+
+      _ ->
+        %{}
     end
   end
 
@@ -176,7 +183,7 @@ defmodule Swoosh.Adapters.SMTPCom do
 
   defp prepare_attachment(%Attachment{} = attachment) do
     prepared = %{
-      "type" => attachment.content_type,
+      "type" => attachment.content_type || MIME.from_path(attachment.filename),
       "filename" => attachment.filename,
       "encoding" => "base64",
       "content" => Attachment.get_content(attachment, :base64),
