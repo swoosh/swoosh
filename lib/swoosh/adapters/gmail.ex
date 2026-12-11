@@ -44,11 +44,18 @@ defmodule Swoosh.Adapters.Gmail do
   use Swoosh.Adapter, required_config: [:access_token], required_deps: [mail: Mail]
 
   alias Swoosh.Email
+  alias Swoosh.Email.Validation
 
   @base_url "https://www.googleapis.com/upload/gmail/v1"
   @api_endpoint "/users/me/messages/send"
 
   def deliver(%Email{} = email, config) do
+    with :ok <- Validation.for_mail(email) do
+      send_email(email, config)
+    end
+  end
+
+  defp send_email(email, config) do
     url = [base_url(config), @api_endpoint]
 
     headers = [
