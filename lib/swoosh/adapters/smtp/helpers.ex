@@ -2,6 +2,7 @@ defmodule Swoosh.Adapters.SMTP.Helpers do
   @moduledoc false
 
   alias Swoosh.Email
+  alias Swoosh.Email.Validation
 
   import Swoosh.Email.Render
 
@@ -12,6 +13,13 @@ defmodule Swoosh.Adapters.SMTP.Helpers do
 
   @doc false
   def body(email, config) do
+    case Validation.for_mimemail(email) do
+      :ok -> encode(email, config)
+      {:error, reason} -> raise ArgumentError, "invalid email: #{inspect(reason)}"
+    end
+  end
+
+  defp encode(email, config) do
     {message_config, config} = Keyword.split(config, [:transfer_encoding, :keep_bcc])
     {type, subtype, headers, parts} = prepare_message(email, message_config)
     {encoding_config, _config} = Keyword.split(config, [:dkim])
@@ -19,19 +27,25 @@ defmodule Swoosh.Adapters.SMTP.Helpers do
   end
 
   @doc false
-  # Like `body/2`, but returns an error for an address that mimemail can't parse.
+  # Like `body/2`, but returns an error for an address that mimemail can't parse
+  # and for values that would inject SMTP commands or MIME headers.
   # mimemail matches `{:ok, _} = :smtp_util.parse_rfc5322_addresses/1`, so a
   # malformed address surfaces as a MatchError carrying the parser's error.
   def safe_body(email, config) do
-    {:ok, body(email, config)}
-  rescue
-    error in MatchError ->
-      case error.term do
-        # Drop the (always 1) line number so this matches {:error, {type, message}}.
-        {:error, {_line, type, message}} -> {:error, {type, message}}
-        {:error, _} = reason -> reason
-        _ -> reraise error, __STACKTRACE__
+    # Validate first: some of these values make mimemail exit rather than raise.
+    with :ok <- Validation.for_mimemail(email) do
+      try do
+        {:ok, encode(email, config)}
+      rescue
+        error in MatchError ->
+          case error.term do
+            # Drop the (always 1) line number so this matches {:error, {type, message}}.
+            {:error, {_line, type, message}} -> {:error, {type, message}}
+            {:error, _} = reason -> reason
+            _ -> reraise error, __STACKTRACE__
+          end
       end
+    end
   end
 
   # TODO: Remove conditional handling when going 2.0
