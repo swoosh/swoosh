@@ -167,6 +167,40 @@ defmodule Swoosh.Email.SMTPTest do
               ], "<h1>Hello</h1>"}
   end
 
+  test "single-part body with a long line uses base64", %{valid_email: email} do
+    long_line = String.duplicate("a", 999)
+
+    email =
+      email
+      |> html_body(nil)
+      |> text_body(long_line)
+      |> header("Content-Transfer-Encoding", "7bit")
+
+    {_type, _subtype, headers, _body} = Helpers.prepare_message(email, [])
+    encodings = for {"Content-Transfer-Encoding", value} <- headers, do: value
+
+    assert encodings == ["base64"]
+  end
+
+  test "single-part body at the SMTP line limit keeps existing headers", %{valid_email: email} do
+    email = email |> html_body(nil) |> text_body(String.duplicate("a", 998))
+
+    {_type, _subtype, headers, _body} = Helpers.prepare_message(email, [])
+
+    refute Enum.any?(headers, fn {name, _value} -> name == "Content-Transfer-Encoding" end)
+  end
+
+  test "multipart text body with a long line uses base64", %{valid_email: email} do
+    email = email |> text_body(String.duplicate("a", 999))
+
+    {"multipart", "alternative", _headers, parts} = Helpers.prepare_message(email, [])
+
+    plain_part =
+      Enum.find(parts, fn {_type, subtype, _headers, _params, _body} -> subtype == "plain" end)
+
+    assert {"Content-Transfer-Encoding", "base64"} in elem(plain_part, 2)
+  end
+
   test "multipart/alternative email", %{valid_email: email} do
     assert Helpers.prepare_message(email, []) ==
              {"multipart", "alternative",
