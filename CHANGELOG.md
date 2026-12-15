@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### ✨ Features
+
+- Add the SMTP.com adapter @capoccias (#1275)
+
 ### 🐛 Bug Fixes
 
 - API adapters: use an inline attachment's `cid`, or its filename when it has none @Vishnu-0303 (#1273)
