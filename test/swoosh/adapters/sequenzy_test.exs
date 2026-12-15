@@ -104,6 +104,33 @@ defmodule Swoosh.Adapters.SequenzyTest do
     assert Mailer.deliver(email, context.config) == {:ok, %{id: "send_456"}}
   end
 
+  test "reads tracking settings from string keys, camelCase keys and keyword lists", context do
+    for settings <- [
+          %{"open_tracking" => false, "clickTracking" => false},
+          %{openTracking: false, click_tracking: false},
+          [open_tracking: false, click_tracking: false]
+        ] do
+      Bypass.expect_once(context.bypass, "POST", @endpoint, fn conn ->
+        assert parse(conn).body_params["trackingSettings"] ==
+                 %{"openTracking" => false, "clickTracking" => false}
+
+        respond(conn, 200, %{"success" => true, "emailSendId" => "send_789"})
+      end)
+
+      email = put_provider_option(context.email, :tracking_settings, settings)
+
+      assert Mailer.deliver(email, context.config) == {:ok, %{id: "send_789"}}
+    end
+  end
+
+  test "returns error for tracking settings it cannot read", context do
+    for settings <- ["off", [:open_tracking], 1] do
+      email = put_provider_option(context.email, :tracking_settings, settings)
+
+      assert Sequenzy.deliver(email, context.config) == {:error, :invalid_tracking_settings}
+    end
+  end
+
   test "encodes regular and inline attachments", context do
     email =
       context.email

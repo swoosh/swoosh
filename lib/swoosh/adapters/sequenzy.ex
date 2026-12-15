@@ -47,7 +47,7 @@ defmodule Swoosh.Adapters.Sequenzy do
     * `:track_as` (string) - Group direct-content sends under a code-managed template slug
     * `:email_type` (string) - Delivery policy (defaults to `"transactional"`)
     * `:subscriber_external_id` (string) - External subscriber ID for single-recipient sends
-    * `:tracking_settings` (map) - Per-send tracking opt-outs (`open_tracking`, `click_tracking`, `reply_tracking` or camelCase keys)
+    * `:tracking_settings` (map or keyword list) - Per-send tracking opt-outs (`open_tracking`, `click_tracking`, `reply_tracking` or camelCase keys, as atoms or strings). Any other value returns `{:error, :invalid_tracking_settings}`
     * `:deliver` (boolean) - When `false`, render and record without delivering
     * `:idempotency_key` (string) - Sent as the `Idempotency-Key` request header
 
@@ -87,7 +87,8 @@ defmodule Swoosh.Adapters.Sequenzy do
   end
 
   def deliver(%Email{} = email, config) do
-    with :ok <- validate_attachment_filenames(email.attachments) do
+    with :ok <- validate_attachment_filenames(email.attachments),
+         :ok <- validate_tracking_settings(email.provider_options[:tracking_settings]) do
       url = "#{base_url(config)}#{@api_endpoint}"
       headers = prepare_request_headers(config, email)
       body = email |> prepare_payload() |> Swoosh.json_library().encode!()
@@ -148,22 +149,34 @@ defmodule Swoosh.Adapters.Sequenzy do
 
   defp put_provider_options(payload, _), do: payload
 
+  @tracking_settings [
+    open_tracking: :openTracking,
+    click_tracking: :clickTracking,
+    reply_tracking: :replyTracking
+  ]
+
+  defp validate_tracking_settings(nil), do: :ok
+  defp validate_tracking_settings(settings) when is_map(settings), do: :ok
+
+  defp validate_tracking_settings(settings) when is_list(settings) do
+    if Keyword.keyword?(settings), do: :ok, else: {:error, :invalid_tracking_settings}
+  end
+
+  defp validate_tracking_settings(_settings), do: {:error, :invalid_tracking_settings}
+
   defp format_tracking_settings(nil), do: nil
 
-  defp format_tracking_settings(settings) when is_map(settings) do
-    %{}
-    |> put_boolean(
-      :openTracking,
-      Map.get(settings, :open_tracking, Map.get(settings, :openTracking))
-    )
-    |> put_boolean(
-      :clickTracking,
-      Map.get(settings, :click_tracking, Map.get(settings, :clickTracking))
-    )
-    |> put_boolean(
-      :replyTracking,
-      Map.get(settings, :reply_tracking, Map.get(settings, :replyTracking))
-    )
+  defp format_tracking_settings(settings) do
+    settings = Map.new(settings)
+
+    Enum.reduce(@tracking_settings, %{}, fn {snake, camel}, formatted ->
+      keys = [snake, camel, Atom.to_string(snake), Atom.to_string(camel)]
+
+      case Enum.find(keys, &Map.has_key?(settings, &1)) do
+        nil -> formatted
+        key -> put_boolean(formatted, camel, settings[key])
+      end
+    end)
   end
 
   defp put_boolean(payload, _key, value) when not is_boolean(value), do: payload

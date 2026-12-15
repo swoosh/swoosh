@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### ✨ Features
+
+- Add the Sequenzy adapter @polnikale (#1277)
+
 ## 1.31.1
 
 ### 🔒 Security
