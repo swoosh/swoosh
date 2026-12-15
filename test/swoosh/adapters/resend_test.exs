@@ -189,6 +189,35 @@ defmodule Swoosh.Adapters.ResendTest do
     assert Resend.deliver(email, config) == {:ok, %{id: @example_message_id_1}}
   end
 
+  test "deliver/1 with inline attachments uses each cid, or the filename without one", %{
+    bypass: bypass,
+    config: config,
+    valid_email: email
+  } do
+    email =
+      email
+      |> attachment(
+        Swoosh.Attachment.new("test/support/attachment.txt", type: :inline, cid: "custom-cid")
+      )
+      |> attachment(
+        Swoosh.Attachment.new({:data, "image-data"},
+          filename: "logo.png",
+          content_type: "image/png",
+          type: :inline
+        )
+      )
+
+    Bypass.expect_once(bypass, "POST", "/emails", fn conn ->
+      conn = parse(conn)
+      content_ids = Map.new(conn.body_params["attachments"], &{&1["filename"], &1["content_id"]})
+      assert content_ids == %{"attachment.txt" => "custom-cid", "logo.png" => "logo.png"}
+
+      make_response(conn)
+    end)
+
+    assert Resend.deliver(email, config) == {:ok, %{id: @example_message_id_1}}
+  end
+
   test "deliver/1 with regular attachments returns :ok", %{bypass: bypass, config: config} do
     email =
       new()

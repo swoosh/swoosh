@@ -189,11 +189,19 @@ defmodule Swoosh.Adapters.SparkPost do
   defp inject_attachments(body, key, attachments) do
     put_in(
       body.content[key],
-      Enum.map(attachments, fn %{content_type: type, filename: name} = attachment ->
-        %{type: type, name: name, data: Swoosh.Attachment.get_content(attachment, :base64)}
+      Enum.map(attachments, fn %{content_type: type} = attachment ->
+        %{
+          type: type,
+          name: attachment_name(attachment),
+          data: Swoosh.Attachment.get_content(attachment, :base64)
+        }
       end)
     )
   end
+
+  # SparkPost uses an inline image's name as its Content-ID
+  defp attachment_name(%{type: :inline} = attachment), do: attachment.cid || attachment.filename
+  defp attachment_name(attachment), do: attachment.filename
 
   defp prepare_template_id(body, %{provider_options: %{template_id: template_id}}) do
     put_in(body, [:content, :template_id], template_id)
