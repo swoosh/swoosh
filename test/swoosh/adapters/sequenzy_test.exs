@@ -199,6 +199,118 @@ defmodule Swoosh.Adapters.SequenzyTest do
              {:error, {:acceptance_unknown, 200, %{"ok" => true}}}
   end
 
+  test "returns error on 2xx response with success false", context do
+    Bypass.expect_once(context.bypass, "POST", @endpoint, fn conn ->
+      respond(conn, 200, %{"success" => false, "error" => "Suppressed recipient"})
+    end)
+
+    assert Mailer.deliver(context.email, context.config) ==
+             {:error, {200, %{"success" => false, "error" => "Suppressed recipient"}}}
+  end
+
+  test "returns acceptance_unknown on undecodable 2xx body", context do
+    Bypass.expect_once(context.bypass, "POST", @endpoint, fn conn ->
+      conn
+      |> Plug.Conn.put_resp_content_type("text/plain")
+      |> resp(200, "not-json")
+    end)
+
+    assert Mailer.deliver(context.email, context.config) ==
+             {:error, {:acceptance_unknown, 200, "not-json"}}
+  end
+
+  test "returns empty map when 2xx success response omits emailSendId", context do
+    Bypass.expect_once(context.bypass, "POST", @endpoint, fn conn ->
+      respond(conn, 200, %{"success" => true})
+    end)
+
+    assert Mailer.deliver(context.email, context.config) == {:ok, %{}}
+  end
+
+  test "quotes display names with RFC 5322 specials and sanitizes line breaks", context do
+    email =
+      context.email
+      |> from({"Bob <attacker@evil.com>", "bob@example.com"})
+      |> to({"Jane \"Ops\" \\ Team\r\nInject", "jane@example.com"})
+
+    Bypass.expect_once(context.bypass, "POST", @endpoint, fn conn ->
+      params = parse(conn).body_params
+      assert params["from"] == ~s("Bob <attacker@evil.com>" <bob@example.com>)
+
+      assert params["to"] == [
+               ~s("Jane \\"Ops\\" \\\\ Team Inject" <jane@example.com>),
+               "recipient@example.com"
+             ]
+
+      respond(conn, 200, %{"success" => true, "emailSendId" => "send_quoted"})
+    end)
+
+    assert Mailer.deliver(email, context.config) == {:ok, %{id: "send_quoted"}}
+  end
+
+  test "returns error for invalid idempotency_key", context do
+    for bad_key <- ["", "   ", 123, :key, "bad\nkey"] do
+      email = put_provider_option(context.email, :idempotency_key, bad_key)
+      assert Sequenzy.deliver(email, context.config) == {:error, :invalid_idempotency_key}
+    end
+  end
+
+  test "trims trailing slashes from base_url and sends slug, email_type, subscriber_external_id, and deliver",
+       context do
+    email =
+      new()
+      |> from("sender@example.com")
+      |> to("recipient@example.com")
+      |> put_provider_option(:slug, "welcome-v2")
+      |> put_provider_option(:email_type, "marketing")
+      |> put_provider_option(:subscriber_external_id, "usr_42")
+      |> put_provider_option(:deliver, false)
+
+    config = Keyword.put(context.config, :base_url, "http://localhost:#{context.bypass.port}///")
+
+    Bypass.expect_once(context.bypass, "POST", @endpoint, fn conn ->
+      assert parse(conn).body_params == %{
+               "from" => "sender@example.com",
+               "to" => ["recipient@example.com"],
+               "slug" => "welcome-v2",
+               "emailType" => "marketing",
+               "subscriberExternalId" => "usr_42",
+               "deliver" => false
+             }
+
+      respond(conn, 200, %{"success" => true, "emailSendId" => "send_opts"})
+    end)
+
+    assert Mailer.deliver(email, config) == {:ok, %{id: "send_opts"}}
+  end
+
+  test "inline attachment falls back to filename when cid is nil", context do
+    email =
+      context.email
+      |> attachment(
+        Attachment.new({:data, <<1, 2>>},
+          filename: "pixel.png",
+          content_type: "image/png",
+          type: :inline
+        )
+      )
+
+    Bypass.expect_once(context.bypass, "POST", @endpoint, fn conn ->
+      assert parse(conn).body_params["attachments"] == [
+               %{
+                 "filename" => "pixel.png",
+                 "content" => "AQI=",
+                 "contentType" => "image/png",
+                 "contentId" => "pixel.png"
+               }
+             ]
+
+      respond(conn, 200, %{"success" => true, "emailSendId" => "send_inline"})
+    end)
+
+    assert Mailer.deliver(email, context.config) == {:ok, %{id: "send_inline"}}
+  end
+
   test "validate_config rejects missing or whitespace api_key" do
     assert :ok == Sequenzy.validate_config(api_key: "seq_live_abc")
 
@@ -215,5 +327,62 @@ defmodule Swoosh.Adapters.SequenzyTest do
     conn
     |> Plug.Conn.put_resp_content_type("application/json")
     |> resp(status, Swoosh.json_library().encode!(body))
+  end
+end
+
+defmodule Swoosh.Adapters.SequenzyClientContractTest do
+  use ExUnit.Case, async: false
+
+  import Swoosh.Email
+
+  defmodule Client do
+    @behaviour Swoosh.ApiClient
+
+    @impl true
+    def post(url, _headers, _body, _email) when is_binary(url) do
+      send(self(), {:request_url, url})
+      {:error, :test_transport_failure}
+    end
+  end
+
+  setup do
+    previous_client = Application.fetch_env!(:swoosh, :api_client)
+    Application.put_env(:swoosh, :api_client, Client)
+    on_exit(fn -> Application.put_env(:swoosh, :api_client, previous_client) end)
+
+    email =
+      new()
+      |> from("sender@example.com")
+      |> to("recipient@example.com")
+      |> subject("Welcome")
+      |> html_body("<p>Hello</p>")
+
+    config = [
+      adapter: Swoosh.Adapters.Sequenzy,
+      api_key: "seq_live_test_key"
+    ]
+
+    {:ok, email: email, config: config}
+  end
+
+  for base_url <- [nil, "", "/"] do
+    test "uses the default endpoint when base_url is #{inspect(base_url)}", context do
+      config =
+        if unquote(base_url) == nil do
+          context.config
+        else
+          Keyword.put(context.config, :base_url, unquote(base_url))
+        end
+
+      assert Swoosh.Mailer.deliver(context.email, config) == {:error, :test_transport_failure}
+      assert_received {:request_url, "https://api.sequenzy.com/api/v1/transactional/send"}
+    end
+  end
+
+  test "removes trailing slashes from the configured base URL", context do
+    config = Keyword.put(context.config, :base_url, "https://sequenzy.example///")
+
+    assert Swoosh.Mailer.deliver(context.email, config) == {:error, :test_transport_failure}
+    assert_received {:request_url, "https://sequenzy.example/api/v1/transactional/send"}
   end
 end

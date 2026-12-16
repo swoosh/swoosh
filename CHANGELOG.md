@@ -4,7 +4,16 @@
 
 ### ✨ Features
 
+- Add the SMTP.com adapter @capoccias (#1275)
 - Add the Sequenzy adapter @polnikale (#1277)
+
+### 🐛 Bug Fixes
+
+- API adapters: use an inline attachment's `cid`, or its filename when it has none @Vishnu-0303 (#1273)
+
+  **Behavior change:** SendGrid, Mailtrap, SocketLabs, SparkPost, Mandrill, SMTP2GO and Mailgun used the filename even when a `cid` was set. If you set a custom `cid`, reference `cid:<your cid>` in your HTML instead of `cid:<filename>`.
+
+- AhaSend, MailPace: wrap an inline attachment's content ID in angle brackets (#1273)
 
 ## 1.31.1
 

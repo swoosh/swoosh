@@ -24,9 +24,11 @@ defmodule Swoosh.Adapters.Sequenzy do
 
   ## Plain-text fallback
 
-  Sequenzy's transactional API accepts an HTML `body`. When an email provides
-  `html_body`, it is sent directly as `body`. When only `text_body` is provided,
-  the adapter HTML-escapes the text and wraps it in `<pre>...</pre>`.
+  Sequenzy's transactional API accepts an HTML `body` and does not accept a
+  separate plain-text field (Sequenzy generates the plain-text part server-side).
+  When both `html_body` and `text_body` are set, `html_body` is sent as `body`
+  and `text_body` is ignored. When only `text_body` is provided, the adapter
+  HTML-escapes the text and wraps it in `<pre>...</pre>`.
 
   ## Reply-To & Attachments
 
@@ -35,7 +37,7 @@ defmodule Swoosh.Adapters.Sequenzy do
 
   Give each attachment a non-empty filename. A missing or empty filename returns
   `{:error, :attachment_filename_required}`. Inline attachments (`type: :inline`)
-  pass `contentId` (`attachment.cid || attachment.filename`).
+  pass `contentId` (`attachment.cid` when non-empty, otherwise `attachment.filename`).
 
   ## Provider Options
 
@@ -49,11 +51,12 @@ defmodule Swoosh.Adapters.Sequenzy do
     * `:subscriber_external_id` (string) - External subscriber ID for single-recipient sends
     * `:tracking_settings` (map or keyword list) - Per-send tracking opt-outs (`open_tracking`, `click_tracking`, `reply_tracking` or camelCase keys, as atoms or strings). Any other value returns `{:error, :invalid_tracking_settings}`
     * `:deliver` (boolean) - When `false`, render and record without delivering
-    * `:idempotency_key` (string) - Sent as the `Idempotency-Key` request header
+    * `:idempotency_key` (string) - Non-empty string sent as the `Idempotency-Key` request header. Any non-binary, empty/whitespace, or control-character value returns `{:error, :invalid_idempotency_key}`
 
   ## Delivery results
 
-  When Sequenzy accepts the request, the adapter returns `{:ok, %{id: email_send_id}}`.
+  When Sequenzy accepts the request, the adapter returns `{:ok, %{id: email_send_id}}`
+  (or `{:ok, %{}}` if a 2xx `"success" => true` response omits `emailSendId`).
   If a 2xx response cannot be decoded or lacks `"success" => true`, the adapter
   returns `{:error, {:acceptance_unknown, status, body}}`.
   An HTTP or API failure returns `{:error, {status, body}}`.
@@ -88,7 +91,8 @@ defmodule Swoosh.Adapters.Sequenzy do
 
   def deliver(%Email{} = email, config) do
     with :ok <- validate_attachment_filenames(email.attachments),
-         :ok <- validate_tracking_settings(email.provider_options[:tracking_settings]) do
+         :ok <- validate_tracking_settings(email.provider_options[:tracking_settings]),
+         :ok <- validate_idempotency_key(email.provider_options[:idempotency_key]) do
       url = "#{base_url(config)}#{@api_endpoint}"
       headers = prepare_request_headers(config, email)
       body = email |> prepare_payload() |> Swoosh.json_library().encode!()
@@ -205,9 +209,44 @@ defmodule Swoosh.Adapters.Sequenzy do
     |> String.replace("'", "&#39;")
   end
 
+  defp validate_idempotency_key(nil), do: :ok
+
+  defp validate_idempotency_key(key) when is_binary(key) do
+    if String.trim(key) != "" and not Regex.match?(~r/[\r\n\0]/, key) do
+      :ok
+    else
+      {:error, :invalid_idempotency_key}
+    end
+  end
+
+  defp validate_idempotency_key(_key), do: {:error, :invalid_idempotency_key}
+
   defp format_recipient(nil), do: nil
   defp format_recipient({name, address}) when name in [nil, ""], do: address
-  defp format_recipient({name, address}), do: "#{name} <#{address}>"
+
+  defp format_recipient({name, address}) do
+    sanitized =
+      name
+      |> String.replace(~r/[\r\n\0]+/, " ")
+      |> String.trim()
+
+    cond do
+      sanitized == "" ->
+        address
+
+      Regex.match?(~r/[\\"<>,;:()@\[\]\.]/, sanitized) ->
+        escaped =
+          sanitized
+          |> String.replace("\\", "\\\\")
+          |> String.replace("\"", "\\\"")
+
+        ~s("#{escaped}" <#{address}>)
+
+      true ->
+        "#{sanitized} <#{address}>"
+    end
+  end
+
   defp format_recipient(address) when is_binary(address), do: address
 
   defp validate_attachment_filenames(attachments) do
@@ -226,15 +265,28 @@ defmodule Swoosh.Adapters.Sequenzy do
     }
 
     case attachment.type do
-      :inline -> Map.put(payload, :contentId, attachment.cid || attachment.filename)
-      :attachment -> payload
+      :inline ->
+        content_id =
+          if is_binary(attachment.cid) and attachment.cid != "" do
+            attachment.cid
+          else
+            attachment.filename
+          end
+
+        Map.put(payload, :contentId, content_id)
+
+      :attachment ->
+        payload
     end
   end
 
   defp handle_response({:ok, status, _headers, body}) do
     case Swoosh.json_library().decode(body) do
       {:ok, %{"success" => true} = response} when status in 200..299 ->
-        {:ok, %{id: response["emailSendId"]}}
+        case response["emailSendId"] do
+          id when is_binary(id) and id != "" -> {:ok, %{id: id}}
+          _ -> {:ok, %{}}
+        end
 
       {:ok, %{"success" => false} = response} ->
         {:error, {status, response}}
