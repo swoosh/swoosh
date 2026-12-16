@@ -211,6 +211,40 @@ defmodule Swoosh.Adapters.SMTP2GOTest do
     assert {:ok, %{id: "123456789"}} = SMTP2GO.deliver(email, config)
   end
 
+  test "deliver/1 - valid email with inline attachments uses each cid, or the filename without one",
+       %{
+         bypass: bypass,
+         config: config,
+         valid_email: email
+       } do
+    email =
+      email
+      |> html_body(@template_html_content)
+      |> attachment(
+        Swoosh.Attachment.new("test/support/attachment.txt", type: :inline, cid: "custom-cid")
+      )
+      |> attachment(
+        Swoosh.Attachment.new({:data, "image-data"},
+          filename: "logo.png",
+          content_type: "image/png",
+          type: :inline
+        )
+      )
+
+    Bypass.expect(bypass, fn conn ->
+      conn = parse(conn)
+      # SMTP2GO uses an inline image's filename as its Content-ID
+      inlines = conn.body_params["inlines"]
+
+      assert Map.new(inlines, &{&1["filename"], &1["mimetype"]}) ==
+               %{"custom-cid" => "text/plain", "logo.png" => "image/png"}
+
+      Plug.Conn.resp(conn, 200, @success_response)
+    end)
+
+    assert {:ok, %{id: "123456789"}} = SMTP2GO.deliver(email, config)
+  end
+
   test "deliver1/1 - 400", %{
     bypass: bypass,
     config: config,

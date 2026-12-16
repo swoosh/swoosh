@@ -282,6 +282,39 @@ defmodule Swoosh.Adapters.SparkPostTest do
              SparkPost.deliver(email, config)
   end
 
+  test "deliver/1 with inline attachments uses each cid, or the filename without one", %{
+    bypass: bypass,
+    config: config,
+    valid_email: email
+  } do
+    email =
+      email
+      |> attachment(
+        Swoosh.Attachment.new("test/support/attachment.txt", type: :inline, cid: "custom-cid")
+      )
+      |> attachment(
+        Swoosh.Attachment.new({:data, "image-data"},
+          filename: "logo.png",
+          content_type: "image/png",
+          type: :inline
+        )
+      )
+
+    Bypass.expect(bypass, fn conn ->
+      conn = parse(conn)
+      # SparkPost uses an inline image's name as its Content-ID
+      images = conn.body_params["content"]["inline_images"]
+
+      assert Map.new(images, &{&1["name"], &1["type"]}) ==
+               %{"custom-cid" => "text/plain", "logo.png" => "image/png"}
+
+      Plug.Conn.resp(conn, 200, @success_response)
+    end)
+
+    assert {:ok, Swoosh.json_library().decode!(@success_response)} ==
+             SparkPost.deliver(email, config)
+  end
+
   test "deliver/1 with 4xx response", %{bypass: bypass, config: config, valid_email: email} do
     Bypass.expect(bypass, fn conn ->
       Plug.Conn.resp(conn, 422, "{}")
