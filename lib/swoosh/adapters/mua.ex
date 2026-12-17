@@ -104,6 +104,8 @@ defmodule Swoosh.Adapters.Mua do
 
   use Swoosh.Adapter, required_deps: [mail: Mail, mua: Mua]
 
+  alias Swoosh.Email.Validation
+
   defmodule MultihostError do
     @moduledoc """
     Raised when no relay is used and recipients contain addresses across multiple hosts.
@@ -135,8 +137,15 @@ defmodule Swoosh.Adapters.Mua do
   @type option :: Mua.option() | {:relay, Mua.host()}
 
   @spec deliver(Swoosh.Email.t(), [option]) ::
-          {:ok, Swoosh.Email.t()} | {:error, Mua.error() | MultihostError.t()}
+          {:ok, Swoosh.Email.t()}
+          | {:error, Mua.error() | MultihostError.t() | {atom, term}}
   def deliver(email, config) do
+    with :ok <- Validation.for_mail(email) do
+      send_email(email, config)
+    end
+  end
+
+  defp send_email(email, config) do
     recipients = recipients(email)
     relay = Keyword.get(config, :relay)
 

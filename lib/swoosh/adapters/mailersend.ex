@@ -281,7 +281,7 @@ defmodule Swoosh.Adapters.Mailersend do
       :inline ->
         base
         |> Map.put("disposition", "inline")
-        |> put_attachment_id(attachment.cid)
+        |> put_attachment_id(attachment.cid || attachment.filename)
 
       _ ->
         Map.put(base, "disposition", "attachment")

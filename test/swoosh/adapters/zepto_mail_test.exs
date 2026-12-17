@@ -213,7 +213,7 @@ defmodule Swoosh.Adapters.ZeptoMailTest do
                      "mime_type" => "text/plain",
                      "name" => "foo.txt",
                      "content" => ^inline_foo_content,
-                     "cid" => nil
+                     "cid" => "foo.txt"
                    },
                    %{
                      "mime_type" => "text/plain",
@@ -240,6 +240,35 @@ defmodule Swoosh.Adapters.ZeptoMailTest do
     assert ZeptoMail.deliver(email, config) ==
              {:ok,
               %{id: "2d6f.3dd3c3f49c2fb8fc.m1.3063d370-1063-11ef-a100-525400fa05f6.18f6cfb6a27"}}
+  end
+
+  test "deliver/2 with inline attachments uses each cid, or the filename without one", %{
+    bypass: bypass,
+    config: config,
+    valid_email: email
+  } do
+    email =
+      email
+      |> attachment(
+        Swoosh.Attachment.new("test/support/attachment.txt", type: :inline, cid: "custom-cid")
+      )
+      |> attachment(
+        Swoosh.Attachment.new({:data, "image-data"},
+          filename: "logo.png",
+          content_type: "image/png",
+          type: :inline
+        )
+      )
+
+    Bypass.expect(bypass, fn conn ->
+      conn = parse(conn)
+      cids = Map.new(conn.body_params["inline_images"], &{&1["name"], &1["cid"]})
+      assert cids == %{"attachment.txt" => "custom-cid", "logo.png" => "logo.png"}
+
+      Plug.Conn.resp(conn, 201, @success_response)
+    end)
+
+    assert {:ok, %{id: _}} = ZeptoMail.deliver(email, config)
   end
 
   test "deliver/2 with attachments from cache store returns :ok", %{
