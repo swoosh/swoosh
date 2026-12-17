@@ -5,7 +5,8 @@
 ### ✨ Features
 
 - Add the SMTP.com adapter @capoccias (#1275)
-- Add the Teneo adapter @DevHeaven (#1282)
+- Add the Sequenzy adapter @polnikale (#1277)
+- Add the Teneo adapter @DevHeaven (#1274)
 
 ### 🐛 Bug Fixes
 
