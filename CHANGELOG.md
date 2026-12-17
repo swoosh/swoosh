@@ -5,6 +5,7 @@
 ### ✨ Features
 
 - Add the SMTP.com adapter @capoccias (#1275)
+- Add the Sequenzy adapter @polnikale (#1277)
 
 ### 🐛 Bug Fixes
 
