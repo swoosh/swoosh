@@ -201,6 +201,7 @@ defmodule Swoosh.Adapters.Mua do
     |> maybe(&Mail.put_to/2, email.to)
     |> maybe(&Mail.put_cc/2, email.cc)
     |> maybe(&Mail.put_bcc/2, email.bcc)
+    |> maybe(&Mail.put_reply_to/2, email.reply_to)
     |> maybe(&Mail.put_subject/2, email.subject)
     |> maybe(&Mail.put_text/2, email.text_body)
     |> maybe(&Mail.put_html/2, email.html_body)
