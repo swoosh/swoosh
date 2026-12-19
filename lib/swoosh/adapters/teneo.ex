@@ -73,6 +73,13 @@ defmodule Swoosh.Adapters.Teneo do
       is the decoded JSON, for example `%{"success" => 0, "error" => "incorrect username/password",
       "result_reason" => "request_error"}`.
 
+  ## Line breaks
+
+  The relay takes header values as they are. `deliver/2` returns `{:error, reason}` without
+  sending for control characters in addresses and header names, and for line breaks or NUL
+  in the subject, header values, the `tag` option, display names and attachment filenames,
+  content types and content IDs.
+
   ## Attachments
 
   Attachments are sent base64 encoded. The API treats an attachment as inline unless told
@@ -96,6 +103,7 @@ defmodule Swoosh.Adapters.Teneo do
   use Swoosh.Adapter, required_config: [:username, :password, :mailclass]
 
   alias Swoosh.Email
+  alias Swoosh.Email.Validation
 
   @base_url "https://tlsrelay.teneo.be"
   @api_endpoint "/api/v1/send.json"
@@ -104,6 +112,14 @@ defmodule Swoosh.Adapters.Teneo do
 
   @impl true
   def deliver(%Email{} = email, config \\ []) do
+    # The relay takes header values as they are, so a line break would start a new header
+    with :ok <- Validation.for_mail(email),
+         :ok <- validate_tag(email) do
+      send_email(email, config)
+    end
+  end
+
+  defp send_email(email, config) do
     headers = [
       {"Accept", "application/json"},
       {"Content-Type", "application/json"},
@@ -116,6 +132,16 @@ defmodule Swoosh.Adapters.Teneo do
     case Swoosh.ApiClient.post(url, headers, body, email) do
       {:ok, code, _headers, body} -> parse_response(code, body)
       {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp validate_tag(email) do
+    tag = tag_option(email)
+
+    if tag && String.contains?(tag, ["\r", "\n", <<0>>]) do
+      {:error, {:invalid_header, "X-Tag"}}
+    else
+      :ok
     end
   end
 
@@ -252,16 +278,9 @@ defmodule Swoosh.Adapters.Teneo do
   defp content_id(%{type: :inline, cid: nil, filename: filename}), do: filename
   defp content_id(%{cid: cid}), do: cid
 
-  # The relay takes header values as they are, so a line break in a name or address
-  # would start a new header.
-  defp format_address_header({name, address}) when name in [nil, ""], do: strip_controls(address)
-
-  defp format_address_header({name, address}),
-    do: "#{encode_display_name(name)} <#{strip_controls(address)}>"
-
-  defp format_address_header(address) when is_binary(address), do: strip_controls(address)
-
-  defp strip_controls(string), do: String.replace(string, ~r/[\x00-\x1F\x7F]/, "")
+  defp format_address_header({name, address}) when name in [nil, ""], do: address
+  defp format_address_header({name, address}), do: "#{encode_display_name(name)} <#{address}>"
+  defp format_address_header(address) when is_binary(address), do: address
 
   defp encode_display_name(name) do
     if printable_ascii?(name) do
