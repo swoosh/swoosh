@@ -116,6 +116,17 @@ defmodule Swoosh.Adapters.MuaTest do
              } = mailpit_summary("latest")
     end
 
+    test "with reply_to", %{email: email} do
+      assert {:ok, _email} =
+               email
+               |> Swoosh.Email.reply_to({"Reply, Person", "reply@mailpit.local"})
+               |> mailpit_deliver()
+
+      assert %{
+               "ReplyTo" => [%{"Address" => "reply@mailpit.local", "Name" => "Reply, Person"}]
+             } = mailpit_summary("latest")
+    end
+
     @tag :tmp_dir
     test "with attachments", %{email: email, tmp_dir: tmp_dir} do
       attachment = Path.join(tmp_dir, "attachment.txt")
