@@ -106,6 +106,38 @@ defmodule Swoosh.TestAssertionsTest do
     end
   end
 
+  describe "verify_on_exit!/1 known gaps (expected to fail until fixed)" do
+    test "an uncounted earlier delivery cannot mask a counted unasserted one" do
+      # e.g. an earlier `setup` delivers before verify_on_exit! runs
+      deliver(new(subject: "A"))
+      verify_on_exit!(%{})
+      deliver(new(subject: "B"))
+
+      # Takes the oldest message (A, uncounted) but decrements B's pending count.
+      assert {:email, %{subject: "A"}} = assert_email_sent()
+
+      # B was never asserted, so verification must still fail.
+      assert_raise ExUnit.AssertionError, ~r/1 unasserted email/, fn -> verify_emails!() end
+      assert {:email, %{subject: "B"}} = assert_email_sent()
+    end
+
+    test "emails asserted in a delivering task do not leave the test process outstanding" do
+      verify_on_exit!(%{})
+
+      Task.async(fn ->
+        deliver(new())
+        # The task receives its own copy and asserts it.
+        assert_email_sent()
+      end)
+      |> Task.await()
+
+      # The test process was also a recipient ($callers) and its counter was
+      # incremented, but nothing ever decrements it for the task's assertion.
+      assert :ok = verify_emails!()
+      assert_email_sent()
+    end
+  end
+
   describe "when a single email is sent" do
     setup do
       email =
