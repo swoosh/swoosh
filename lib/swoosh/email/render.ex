@@ -24,8 +24,13 @@ defmodule Swoosh.Email.Render do
   defp puny_encode(email) do
     case String.split(email, "@") do
       [local, domain] ->
-        encoded_domain = :idna.utf8_to_ascii(domain)
-        Enum.join([local, encoded_domain], "@")
+        # :idna exits on ASCII text that is fine here, such as "[192.0.2.1]" or "example.com>"
+        if domain |> String.to_charlist() |> List.ascii_printable?() do
+          email
+        else
+          encoded_domain = :idna.utf8_to_ascii(domain)
+          Enum.join([local, encoded_domain], "@")
+        end
 
       _ ->
         email

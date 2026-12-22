@@ -14,6 +14,7 @@
   **Behavior change:** SendGrid, Mailtrap, SocketLabs, SparkPost, Mandrill, SMTP2GO and Mailgun used the filename even when a `cid` was set. If you set a custom `cid`, reference `cid:<your cid>` in your HTML instead of `cid:<filename>`.
 
 - AhaSend, MailPace: wrap an inline attachment's content ID in angle brackets (#1273)
+- Keep ASCII domains in addresses as they are: `"Jane Doe <jane@example.com>"`, `"jane@example.com "` and `"jane@[192.0.2.1]"` made `deliver/2` exit since 1.19.8 @go9 (#1291)
 
 ## 1.31.1
 

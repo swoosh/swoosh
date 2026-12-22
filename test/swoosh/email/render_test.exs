@@ -23,4 +23,16 @@ defmodule Swoosh.Email.RenderTest do
     assert Render.render_recipient({nil, "reader@bücher.example."}) ==
              "reader@xn--bcher-kva.example."
   end
+
+  test "keeps an address with an ASCII domain as it is" do
+    for address <- [
+          "Jane Doe <jane@example.com>",
+          "<jane@example.com>",
+          "jane@example.com ",
+          "jane@[192.0.2.1]",
+          "jane@foo_bar.example"
+        ] do
+      assert Render.render_recipient({"", address}) == address
+    end
+  end
 end
