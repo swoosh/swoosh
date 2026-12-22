@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### ✨ Features
+
+- Add the Sendly adapter @AminDhouib
+
 ## 1.32.0 🎄
 
 ### ✨ Features
