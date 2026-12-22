@@ -134,7 +134,7 @@ defmodule Swoosh.Adapters.SMTP.Helpers do
         headers =
           headers
           |> add_content_type_header("text/plain; charset=\"utf-8\"")
-          |> put_base64_for_long_lines(text_body)
+          |> put_quoted_printable_for_long_lines(text_body)
 
         {"text", "plain", headers, text_body}
 
@@ -142,7 +142,7 @@ defmodule Swoosh.Adapters.SMTP.Helpers do
         headers =
           headers
           |> add_content_type_header("text/html; charset=\"utf-8\"")
-          |> put_base64_for_long_lines(html_body)
+          |> put_quoted_printable_for_long_lines(html_body)
 
         {"text", "html", headers, html_body}
 
@@ -212,25 +212,35 @@ defmodule Swoosh.Adapters.SMTP.Helpers do
      ], @content_params, content}
   end
 
+  # 7bit and 8bit bodies are written as they are, so a long line would go out unwrapped.
+  # Other encodings, and quoted-printable in particular, wrap lines themselves.
   defp text_transfer_encoding(content, config) do
+    encoding = Keyword.get(config, :transfer_encoding, "quoted-printable")
+
+    if unwrapped_encoding?(encoding) and long_line?(content),
+      do: "quoted-printable",
+      else: encoding
+  end
+
+  defp put_quoted_printable_for_long_lines(headers, content) do
     if long_line?(content) do
-      "base64"
+      Enum.map(headers, fn {name, value} = header ->
+        if String.downcase(name) == "content-transfer-encoding" and unwrapped_encoding?(value) do
+          {name, "quoted-printable"}
+        else
+          header
+        end
+      end)
     else
-      Keyword.get(config, :transfer_encoding, "quoted-printable")
+      headers
     end
   end
 
-  defp put_base64_for_long_lines(headers, content) do
-    if long_line?(content) do
-      headers
-      |> Enum.reject(fn {name, _value} ->
-        String.downcase(name) == "content-transfer-encoding"
-      end)
-      |> then(&[{"Content-Transfer-Encoding", "base64"} | &1])
-    else
-      headers
-    end
+  defp unwrapped_encoding?(value) when is_binary(value) do
+    String.downcase(String.trim(value)) in ["7bit", "8bit"]
   end
+
+  defp unwrapped_encoding?(_value), do: false
 
   @max_smtp_line_length 998
 
