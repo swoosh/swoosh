@@ -223,17 +223,17 @@ defmodule Swoosh.Adapters.SMTP.Helpers do
   end
 
   defp put_quoted_printable_for_long_lines(headers, content) do
-    if long_line?(content) do
-      Enum.map(headers, fn {name, value} = header ->
-        if String.downcase(name) == "content-transfer-encoding" and unwrapped_encoding?(value) do
-          {name, "quoted-printable"}
-        else
-          header
-        end
+    if Enum.any?(headers, &unwrapped_header?/1) and long_line?(content) do
+      Enum.map(headers, fn header ->
+        if unwrapped_header?(header), do: {elem(header, 0), "quoted-printable"}, else: header
       end)
     else
       headers
     end
+  end
+
+  defp unwrapped_header?({name, value}) do
+    String.downcase(name) == "content-transfer-encoding" and unwrapped_encoding?(value)
   end
 
   defp unwrapped_encoding?(value) when is_binary(value) do
