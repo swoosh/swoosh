@@ -438,6 +438,48 @@ defmodule Swoosh.Adapters.MailgunTest do
              {:ok, %{id: "<20111114174239.25659.5817@samples.mailgun.org>"}}
   end
 
+  test "deliver/1 with inline attachments uses each cid, or the filename without one", %{
+    bypass: bypass,
+    config: config,
+    valid_email: email
+  } do
+    email =
+      email
+      |> attachment(
+        Swoosh.Attachment.new("test/support/attachment.txt", type: :inline, cid: "custom-cid")
+      )
+      |> attachment(
+        Swoosh.Attachment.new({:data, "image-data"},
+          filename: "logo.png",
+          content_type: "image/png",
+          type: :inline
+        )
+      )
+      |> attachment(
+        Swoosh.Attachment.new({:data, "image-data"},
+          filename: "banner.png",
+          content_type: "image/png",
+          type: :inline,
+          cid: "banner"
+        )
+      )
+
+    Bypass.expect(bypass, fn conn ->
+      {:ok, body, conn} = Plug.Conn.read_body(conn)
+      # Mailgun uses an inline file's name as its Content-ID
+      assert Enum.sort(multipart_filenames(body, "inline")) == [
+               "banner",
+               "custom-cid",
+               "logo.png"
+             ]
+
+      Plug.Conn.resp(conn, 200, @success_response)
+    end)
+
+    assert Mailgun.deliver(email, config) ==
+             {:ok, %{id: "<20111114174239.25659.5817@samples.mailgun.org>"}}
+  end
+
   test "deliver/1 with custom headers returns :ok", %{bypass: bypass, config: config} do
     email =
       new()
@@ -544,6 +586,12 @@ defmodule Swoosh.Adapters.MailgunTest do
   # Plug's multipart parser keeps only the last value of a repeated field, so read the raw body.
   defp multipart_field_values(body, name) do
     ~r/Content-Disposition: form-data; name="#{Regex.escape(name)}"\r\n\r\n(.*?)\r\n--/is
+    |> Regex.scan(body, capture: :all_but_first)
+    |> List.flatten()
+  end
+
+  defp multipart_filenames(body, name) do
+    ~r/Content-Disposition: form-data; name="#{Regex.escape(name)}"; filename="([^"]*)"/i
     |> Regex.scan(body, capture: :all_but_first)
     |> List.flatten()
   end

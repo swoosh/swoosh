@@ -163,6 +163,9 @@ included:
 | AhaSend                      | [Swoosh.Adapters.AhaSend](https://hexdocs.pm/swoosh/Swoosh.Adapters.AhaSend.html#content)                                       | EU               |
 | TurboSMTP                    | [Swoosh.Adapters.TurboSMTP](https://hexdocs.pm/swoosh/Swoosh.Adapters.TurboSMTP.html#content)                                   | EU               |
 | Cloudflare Email Sending     | [Swoosh.Adapters.Cloudflare](https://hexdocs.pm/swoosh/Swoosh.Adapters.Cloudflare.html#content)                                 |                  |
+| SMTP.com                     | [Swoosh.Adapters.SMTPCom](https://hexdocs.pm/swoosh/Swoosh.Adapters.SMTPCom.html#content)                                       |                  |
+| Sequenzy                     | [Swoosh.Adapters.Sequenzy](https://hexdocs.pm/swoosh/Swoosh.Adapters.Sequenzy.html#content)                                     |                  |
+| Teneo                        | [Swoosh.Adapters.Teneo](https://hexdocs.pm/swoosh/Swoosh.Adapters.Teneo.html#content)                                           | EU               |
 | ------                       | **Below are not fully featured services**                                                                                       | ------           |
 | Loops                        | [Swoosh.Adapters.Loops](https://hexdocs.pm/swoosh/Swoosh.Adapters.Loops.html#content)                                           |                  |
 | PostUp                       | [Swoosh.Adapters.PostUp](https://hexdocs.pm/swoosh/Swoosh.Adapters.PostUp.html#content)                                         |                  |
