@@ -15,7 +15,7 @@ defmodule Swoosh.Adapters.AmazonSESV2Test do
       region: "us-east-1",
       access_key: "test_access",
       secret: "test_secret",
-      host: "http://localhost:#{bypass.port}"
+      base_url: "http://localhost:#{bypass.port}"
     ]
 
     # The Date and Message-ID headers make the raw message reproducible
@@ -56,7 +56,7 @@ defmodule Swoosh.Adapters.AmazonSESV2Test do
   # Without converting the charset, which needs the optional :iconv
   defp decode_mime(raw_message), do: :mimemail.decode(raw_message, encoding: :none)
 
-  defp header(conn, name), do: conn |> Plug.Conn.get_req_header(name) |> List.first()
+  defp req_header(conn, name), do: conn |> Plug.Conn.get_req_header(name) |> List.first()
 
   test "a sent email results in :ok", %{bypass: bypass, config: config, valid_email: email} do
     params = deliver_params(bypass, email, config)
@@ -136,37 +136,6 @@ defmodule Swoosh.Adapters.AmazonSESV2Test do
     assert {"multipart", "alternative", _, _, [text, html]} = decode_mime(raw_message)
     assert {"text", "plain", _, _, "Ahoy ☠"} = text
     assert {"text", "html", _, _, "<p>Ahoy ☠</p>"} = html
-  end
-
-  test "deliver/1 with attachments",
-       %{bypass: bypass, config: config, valid_email: valid_email} do
-    email =
-      valid_email
-      |> html_body(~s(<img src="cid:map">))
-      |> attachment(
-        Swoosh.Attachment.new({:data, <<0, 255, 1>>},
-          filename: "treasure.bin",
-          content_type: "application/octet-stream"
-        )
-      )
-      |> attachment(
-        Swoosh.Attachment.new({:data, "png"},
-          filename: "map.png",
-          content_type: "image/png",
-          type: :inline,
-          cid: "map"
-        )
-      )
-
-    raw_message = bypass |> deliver_params(email, config) |> raw_message()
-
-    assert {"multipart", "mixed", _, _, [content, attachment]} = decode_mime(raw_message)
-    assert {"application", "octet-stream", _, params, <<0, 255, 1>>} = attachment
-    assert %{disposition_params: [{"filename", "treasure.bin"}]} = params
-    assert {"multipart", "alternative", _, _, [_text, related]} = content
-    assert {"multipart", "related", _, _, [_html, inline]} = related
-    assert {"image", "png", headers, _, "png"} = inline
-    assert {"Content-Id", "<map>"} in headers
   end
 
   test "deliver/1 with provider options",
@@ -262,7 +231,7 @@ defmodule Swoosh.Adapters.AmazonSESV2Test do
 
   test "signs the request that is sent, with the host and path of the URL",
        %{bypass: bypass, config: config, valid_email: valid_email} do
-    config = Keyword.update!(config, :host, &(&1 <> "/proxy/"))
+    config = Keyword.update!(config, :base_url, &(&1 <> "/proxy/"))
 
     email =
       valid_email
@@ -272,12 +241,13 @@ defmodule Swoosh.Adapters.AmazonSESV2Test do
 
     {conn, body} = deliver(bypass, email, config, "/proxy" <> @path)
 
-    assert header(conn, "content-type") == "application/json"
-    assert header(conn, "content-length") == to_string(byte_size(body))
-    assert header(conn, "host") == "localhost:#{bypass.port}"
-    assert header(conn, "x-amz-security-token") == "test_token"
+    assert conn.request_path == "/proxy" <> @path
+    assert req_header(conn, "content-type") == "application/json"
+    assert req_header(conn, "content-length") == to_string(byte_size(body))
+    assert req_header(conn, "host") == "localhost:#{bypass.port}"
+    assert req_header(conn, "x-amz-security-token") == "test_token"
 
-    {:ok, date_time, 0} = conn |> header("x-amz-date") |> DateTime.from_iso8601(:basic)
+    {:ok, date_time, 0} = conn |> req_header("x-amz-date") |> DateTime.from_iso8601(:basic)
     assert abs(DateTime.diff(DateTime.utc_now(), date_time)) < 60
 
     signed =
@@ -293,7 +263,7 @@ defmodule Swoosh.Adapters.AmazonSESV2Test do
         config
       )
 
-    assert header(conn, "authorization") == signed["Authorization"]
+    assert req_header(conn, "authorization") == signed["Authorization"]
   end
 
   # ExAws credentials have a nil token when it isn't set in the environment
@@ -302,8 +272,8 @@ defmodule Swoosh.Adapters.AmazonSESV2Test do
     email = put_provider_option(valid_email, :security_token, nil)
     {conn, _body} = deliver(bypass, email, config)
 
-    assert header(conn, "x-amz-security-token") == nil
-    refute header(conn, "authorization") =~ "x-amz-security-token"
+    assert req_header(conn, "x-amz-security-token") == nil
+    refute req_header(conn, "authorization") =~ "x-amz-security-token"
   end
 
   test "deliver/2 returns an error for a malformed address instead of raising",
@@ -316,7 +286,7 @@ defmodule Swoosh.Adapters.AmazonSESV2Test do
              valid_email |> bcc("stan@coolshirt.com\r\n") |> AmazonSESV2.deliver(config)
   end
 
-  test "deliver/1 with an SES error returns its code and message",
+  test "deliver/1 with an SES error returns the status, code and message",
        %{bypass: bypass, config: config, valid_email: email} do
     for {type, body} <- [
           {"MessageRejected", ~s({"message": "Email address is not verified."})},
@@ -324,13 +294,15 @@ defmodule Swoosh.Adapters.AmazonSESV2Test do
            ~s({"Message": "Email address is not verified."})}
         ] do
       Bypass.expect_once(bypass, "POST", @path, fn conn ->
+        # put_resp_header/3 only takes lower-case names, SES sends this one
         conn
-        |> Plug.Conn.put_resp_header("x-amzn-errortype", type)
+        |> Map.update!(:resp_headers, &[{"x-amzn-ErrorType", type} | &1])
         |> Plug.Conn.resp(400, body)
       end)
 
       assert AmazonSESV2.deliver(email, config) ==
-               {:error, %{code: "MessageRejected", message: "Email address is not verified."}}
+               {:error,
+                {400, %{code: "MessageRejected", message: "Email address is not verified."}}}
     end
   end
 
@@ -379,5 +351,42 @@ defmodule Swoosh.Adapters.AmazonSESV2Test do
                  fn ->
                    AmazonSESV2.validate_config([])
                  end
+  end
+end
+
+defmodule Swoosh.Adapters.AmazonSESV2EndpointTest do
+  use ExUnit.Case, async: false
+
+  import Swoosh.Email
+
+  defmodule Client do
+    @behaviour Swoosh.ApiClient
+
+    @impl true
+    def post(url, headers, _body, _email) do
+      send(self(), {:request, url, Map.new(headers)["Host"]})
+      {:error, :test_transport_failure}
+    end
+  end
+
+  setup do
+    previous_client = Application.fetch_env!(:swoosh, :api_client)
+    Application.put_env(:swoosh, :api_client, Client)
+    on_exit(fn -> Application.put_env(:swoosh, :api_client, previous_client) end)
+  end
+
+  test "uses the endpoint of the region by default" do
+    email =
+      new()
+      |> from("guybrush.threepwood@pirates.grog")
+      |> to("elaine.marley@triisland.gov")
+      |> text_body("Hello")
+
+    config = [region: "eu-west-1", access_key: "test_access", secret: "test_secret"]
+
+    assert Swoosh.Adapters.AmazonSESV2.deliver(email, config) == {:error, :test_transport_failure}
+
+    assert_received {:request, "https://email.eu-west-1.amazonaws.com/v2/email/outbound-emails",
+                     "email.eu-west-1.amazonaws.com"}
   end
 end

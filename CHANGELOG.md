@@ -6,7 +6,7 @@
 
 - Add the SMTP.com adapter @capoccias (#1275)
 - Add the Sequenzy adapter @polnikale (#1277)
-- Add the Amazon SES v2 adapter ([#847](https://github.com/swoosh/swoosh/issues/847))
+- Add the Amazon SES v2 adapter @go9 (#1290)
 
 ### 🐛 Bug Fixes
 

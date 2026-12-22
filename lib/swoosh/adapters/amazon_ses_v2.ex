@@ -33,11 +33,13 @@ defmodule Swoosh.Adapters.AmazonSESV2 do
   * `:access_key` - the IAM access key
   * `:secret` - the IAM secret
 
-  The IAM user or role needs the `ses:SendEmail` and `ses:SendRawEmail` permissions.
+  Allow both `ses:SendEmail` and `ses:SendRawEmail` in the IAM policy. AWS
+  [lists both actions](https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonsimpleemailservicev2.html)
+  for this operation.
 
   ### Optional
 
-  * `:host` - the URL to send requests to, defaults to `https://email.<region>.amazonaws.com`
+  * `:base_url` - the URL to use as the API endpoint, defaults to `https://email.<region>.amazonaws.com`
 
   The following [request parameters](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html#API_SendEmail_RequestBody) can be set in the configuration:
 
@@ -92,8 +94,8 @@ defmodule Swoosh.Adapters.AmazonSESV2 do
 
   An accepted email returns `{:ok, %{id: message_id}}`.
 
-  An SES error returns `{:error, %{code: code, message: message}}`, for example
-  `{:error, %{code: "MessageRejected", message: "Email address is not verified."}}`.
+  An SES error returns `{:error, {status, %{code: code, message: message}}}`, for example
+  `{:error, {400, %{code: "MessageRejected", message: "Email address is not verified."}}}`.
   An error response that is not from SES returns `{:error, {status, body}}`.
 
   If a 200 response has no message id, the adapter returns
@@ -136,7 +138,8 @@ defmodule Swoosh.Adapters.AmazonSESV2 do
   end
 
   defp base_url(config) do
-    String.trim_trailing(config[:host] || "https://email.#{config[:region]}.amazonaws.com", "/")
+    base_url = config[:base_url] || "https://email.#{config[:region]}.amazonaws.com"
+    String.trim_trailing(base_url, "/")
   end
 
   # The security token has to be there before signing, to be part of the signature
@@ -226,7 +229,7 @@ defmodule Swoosh.Adapters.AmazonSESV2 do
   defp parse_error_response(status, headers, body) do
     with code when is_binary(code) <- error_code(headers),
          {:ok, %{} = error} <- Swoosh.json_library().decode(body) do
-      %{code: code, message: error["message"] || error["Message"]}
+      {status, %{code: code, message: error["message"] || error["Message"]}}
     else
       _ -> {status, body}
     end
