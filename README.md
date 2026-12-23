@@ -144,6 +144,7 @@ included:
 | Postmark                     | [Swoosh.Adapters.Postmark](https://hexdocs.pm/swoosh/Swoosh.Adapters.Postmark.html#content)                                     |                  |
 | SparkPost                    | [Swoosh.Adapters.SparkPost](https://hexdocs.pm/swoosh/Swoosh.Adapters.SparkPost.html#content)                                   |                  |
 | Amazon SES                   | [Swoosh.Adapters.AmazonSES](https://hexdocs.pm/swoosh/Swoosh.Adapters.AmazonSES.html#content)                                   |                  |
+| Amazon SES v2                | [Swoosh.Adapters.AmazonSESV2](https://hexdocs.pm/swoosh/Swoosh.Adapters.AmazonSESV2.html#content)                               |                  |
 | Amazon SES                   | [Swoosh.Adapters.ExAwsAmazonSES](https://hexdocs.pm/swoosh/Swoosh.Adapters.ExAwsAmazonSES.html)                                 |                  |
 | Customer.io                  | [Swoosh.Adapters.CustomerIO](https://hexdocs.pm/swoosh/Swoosh.Adapters.CustomerIO.html)                                         |                  |
 | Dyn                          | [Swoosh.Adapters.Dyn](https://hexdocs.pm/swoosh/Swoosh.Adapters.Dyn.html#content)                                               |                  |
