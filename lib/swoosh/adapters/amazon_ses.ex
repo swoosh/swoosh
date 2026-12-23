@@ -265,24 +265,29 @@ defmodule Swoosh.Adapters.AmazonSES do
   end
 
   defp prepare_headers(headers, query, config, provider_options) do
-    current_date_time = DateTime.utc_now()
-
     headers
-    |> prepare_header_host(config)
-    |> prepare_header_date(current_date_time)
-    |> prepare_header_length(query)
-    |> prepare_header_authorization(query, current_date_time, config)
+    |> sign_headers("/", query, DateTime.utc_now(), config)
     |> prepare_header_security_token(provider_options)
     |> Map.to_list()
   end
 
-  defp prepare_header_authorization(headers, query, current_date_time, config) do
+  @doc false
+  # Shared with `Swoosh.Adapters.AmazonSESV2`. Signs all the headers it is given.
+  def sign_headers(headers, path, body, current_date_time, config) do
+    headers
+    |> prepare_header_host(config)
+    |> prepare_header_date(current_date_time)
+    |> prepare_header_length(body)
+    |> prepare_header_authorization(path, body, current_date_time, config)
+  end
+
+  defp prepare_header_authorization(headers, path, query, current_date_time, config) do
     signed_header_list = generate_signed_header_list(headers)
     headers_string = setup_headers_string(headers)
 
     signature =
       query
-      |> determine_request_hash(headers_string, signed_header_list)
+      |> determine_request_hash(path, headers_string, signed_header_list)
       |> generate_signing_string(config, current_date_time)
       |> generate_signature(current_date_time, config[:region], config[:secret])
 
@@ -304,13 +309,13 @@ defmodule Swoosh.Adapters.AmazonSES do
     |> Enum.map_join(";", &String.downcase/1)
   end
 
-  defp determine_request_hash(query, headers, signed_header_list) do
+  defp determine_request_hash(query, path, headers, signed_header_list) do
     hashed_query = :crypto.hash(:sha256, query) |> Base.encode16(case: :lower)
 
     canonical_request =
       [
         "POST",
-        "/",
+        path,
         "",
         "#{headers}",
         "",
@@ -323,7 +328,7 @@ defmodule Swoosh.Adapters.AmazonSES do
   end
 
   defp prepare_header_host(headers, config) do
-    Map.put(headers, "Host", @host_prefix <> config[:region] <> @host_suffix)
+    Map.put_new(headers, "Host", @host_prefix <> config[:region] <> @host_suffix)
   end
 
   defp prepare_header_date(headers, date_time) do
@@ -331,7 +336,7 @@ defmodule Swoosh.Adapters.AmazonSES do
   end
 
   defp prepare_header_length(headers, query) do
-    Map.put(headers, "Content-Length", query |> String.length() |> to_string())
+    Map.put(headers, "Content-Length", query |> byte_size() |> to_string())
   end
 
   defp prepare_authorization(config, signed_header_list, date_time, signature) do

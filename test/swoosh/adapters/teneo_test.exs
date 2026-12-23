@@ -152,27 +152,62 @@ defmodule Swoosh.Adapters.TeneoTest do
     assert Teneo.deliver(email, config) == {:ok, %{id: @example_message_id}}
   end
 
-  test "reply-to cannot add a header through a line break", %{bypass: bypass, config: config} do
+  test "line breaks that could add a header are rejected", %{
+    config: config,
+    valid_email: email
+  } do
+    injected = "x\r\nBcc: victim@example.com"
+
+    for {invalid, reason} <- [
+          {reply_to(email, {injected, "eve@example.com"}), :invalid_address},
+          {reply_to(email, "eve@example.com\r\nBcc: victim@example.com"), :invalid_address},
+          {subject(email, injected), :invalid_header},
+          {header(email, "X-Custom", injected), :invalid_header},
+          {put_provider_option(email, :tag, injected), :invalid_header},
+          {attachment(email, Swoosh.Attachment.new({:data, "x"}, filename: injected)),
+           :invalid_attachment},
+          {attachment(
+             email,
+             Swoosh.Attachment.new({:data, "x"}, filename: "a.txt", content_type: injected)
+           ), :invalid_attachment},
+          {attachment(
+             email,
+             Swoosh.Attachment.new({:data, "x"},
+               filename: "a.png",
+               content_type: "image/png",
+               type: :inline,
+               cid: injected
+             )
+           ), :invalid_attachment},
+          {from(email, {"Eve", "eve@example.com\r\nBcc: victim@example.com"}), :invalid_address},
+          {to(email, {injected, "eve@example.com"}), :invalid_address},
+          {cc(email, "eve@example.com\r\nBcc: victim@example.com"), :invalid_address},
+          {bcc(email, "eve@example.com\r\nBcc: victim@example.com"), :invalid_address},
+          {header(email, "X-Bad\r\nBcc: victim@example.com", "value"), :invalid_header},
+          {subject(email, "x\0y"), :invalid_header},
+          {header(email, "X-Custom", "x\0y"), :invalid_header},
+          {put_provider_option(email, :tag, "x\0y"), :invalid_header}
+        ] do
+      assert {:error, {^reason, _}} = Teneo.deliver(invalid, config)
+    end
+  end
+
+  test "tabs, non-ASCII names and non-string tags are still sent", %{
+    bypass: bypass,
+    config: config,
+    valid_email: email
+  } do
     email =
-      new()
-      |> from("tony.stark@example.com")
-      |> to("steve.rogers@example.com")
-      |> reply_to([
-        {"Eve\r\nBcc: victim@example.com", "eve@example.com"},
-        {"", "mallory@example.com\r\nBcc: victim@example.com"}
-      ])
-      |> text_body("Hello")
+      email
+      |> header("X-Custom", "a\tb")
+      |> to({"Zoë Müller", "zoe@example.com"})
+      |> reply_to({"Zoë", "zoe@example.com"})
+      |> put_provider_option(:tag, :newsletter)
 
     Bypass.expect_once(bypass, "POST", "/api/v1/send.json", fn conn ->
       conn = parse(conn)
-      reply_to = conn.body_params["message"]["headers"]["Reply-To"]
-
-      refute reply_to =~ "\r"
-      refute reply_to =~ "\n"
-
-      assert reply_to ==
-               "=?UTF-8?B?#{Base.encode64("Eve\r\nBcc: victim@example.com")}?= <eve@example.com>, " <>
-                 "mallory@example.comBcc: victim@example.com"
+      assert conn.body_params["message"]["headers"]["X-Custom"] == "a\tb"
+      assert %{"name" => "Zoë Müller"} = hd(conn.body_params["message"]["to"])
 
       accepted(conn)
     end)
