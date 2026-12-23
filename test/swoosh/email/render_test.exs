@@ -24,6 +24,12 @@ defmodule Swoosh.Email.RenderTest do
              "reader@xn--bcher-kva.example."
   end
 
+  test "still rejects control characters in a domain" do
+    for domain <- ["b.com\r\nBcc: x", "b.com\nX-Evil: 1", "b.com\tc"] do
+      assert catch_exit(Render.render_recipient({"", "a@" <> domain}))
+    end
+  end
+
   test "keeps an address with an ASCII domain as it is" do
     for address <- [
           "Jane Doe <jane@example.com>",
