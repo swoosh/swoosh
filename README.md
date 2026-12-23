@@ -78,7 +78,7 @@ configuration options.
 
   ```elixir
   def deps do
-    [{:swoosh, "~> 1.29"}]
+    [{:swoosh, "~> 1.32"}]
   end
   ```
 
@@ -110,7 +110,8 @@ configuration options.
   an API client.
 
 - (Optional) If you are using `Swoosh.Adapters.SMTP`,
-  `Swoosh.Adapters.Sendmail` or `Swoosh.Adapters.AmazonSES`, you also need to
+  `Swoosh.Adapters.Sendmail`, `Swoosh.Adapters.AmazonSES` or
+  `Swoosh.Adapters.AmazonSESV2`, you also need to
   add [`gen_smtp`](https://hex.pm/packages/gen_smtp) to your dependencies:
 
   ```elixir
