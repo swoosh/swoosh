@@ -16,6 +16,7 @@
 
 - AhaSend, MailPace: wrap an inline attachment's content ID in angle brackets (#1273)
 - SMTP: switch `7bit` and `8bit` text parts to quoted-printable when a line is over the 998 byte limit @NginxL (#1272)
+- Keep ASCII domains in addresses as they are: `"Jane Doe <jane@example.com>"`, `"jane@example.com "` and `"jane@[192.0.2.1]"` made `deliver/2` exit since 1.19.8 @go9 (#1291)
 
 ## 1.31.1
 
