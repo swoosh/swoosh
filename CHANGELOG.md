@@ -15,6 +15,7 @@
   **Behavior change:** SendGrid, Mailtrap, SocketLabs, SparkPost, Mandrill, SMTP2GO and Mailgun used the filename even when a `cid` was set. If you set a custom `cid`, reference `cid:<your cid>` in your HTML instead of `cid:<filename>`.
 
 - AhaSend, MailPace: wrap an inline attachment's content ID in angle brackets (#1273)
+- SMTP: switch `7bit` and `8bit` text parts to quoted-printable when a line is over the 998 byte limit @NginxL (#1272)
 
 ## 1.31.1
 
