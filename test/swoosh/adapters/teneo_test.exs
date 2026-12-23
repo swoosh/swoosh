@@ -165,10 +165,54 @@ defmodule Swoosh.Adapters.TeneoTest do
           {header(email, "X-Custom", injected), :invalid_header},
           {put_provider_option(email, :tag, injected), :invalid_header},
           {attachment(email, Swoosh.Attachment.new({:data, "x"}, filename: injected)),
-           :invalid_attachment}
+           :invalid_attachment},
+          {attachment(
+             email,
+             Swoosh.Attachment.new({:data, "x"}, filename: "a.txt", content_type: injected)
+           ), :invalid_attachment},
+          {attachment(
+             email,
+             Swoosh.Attachment.new({:data, "x"},
+               filename: "a.png",
+               content_type: "image/png",
+               type: :inline,
+               cid: injected
+             )
+           ), :invalid_attachment},
+          {from(email, {"Eve", "eve@example.com\r\nBcc: victim@example.com"}), :invalid_address},
+          {to(email, {injected, "eve@example.com"}), :invalid_address},
+          {cc(email, "eve@example.com\r\nBcc: victim@example.com"), :invalid_address},
+          {bcc(email, "eve@example.com\r\nBcc: victim@example.com"), :invalid_address},
+          {header(email, "X-Bad\r\nBcc: victim@example.com", "value"), :invalid_header},
+          {subject(email, "x\0y"), :invalid_header},
+          {header(email, "X-Custom", "x\0y"), :invalid_header},
+          {put_provider_option(email, :tag, "x\0y"), :invalid_header}
         ] do
       assert {:error, {^reason, _}} = Teneo.deliver(invalid, config)
     end
+  end
+
+  test "tabs, non-ASCII names and non-string tags are still sent", %{
+    bypass: bypass,
+    config: config,
+    valid_email: email
+  } do
+    email =
+      email
+      |> header("X-Custom", "a\tb")
+      |> to({"Zoë Müller", "zoe@example.com"})
+      |> reply_to({"Zoë", "zoe@example.com"})
+      |> put_provider_option(:tag, :newsletter)
+
+    Bypass.expect_once(bypass, "POST", "/api/v1/send.json", fn conn ->
+      conn = parse(conn)
+      assert conn.body_params["message"]["headers"]["X-Custom"] == "a\tb"
+      assert %{"name" => "Zoë Müller"} = hd(conn.body_params["message"]["to"])
+
+      accepted(conn)
+    end)
+
+    assert Teneo.deliver(email, config) == {:ok, %{id: @example_message_id}}
   end
 
   test "custom headers are sent", %{bypass: bypass, config: config, valid_email: email} do
