@@ -16,6 +16,113 @@ defmodule Swoosh.TestAssertionsTest do
     emails
   end
 
+  test "verification is disabled by default" do
+    deliver(new())
+    assert is_nil(Swoosh.Adapters.Test.verification_counter())
+  end
+
+  describe "verify_on_exit!/1" do
+    setup context do
+      unless context[:skip_verify_on_exit], do: verify_on_exit!(context)
+      :ok
+    end
+
+    test "passes without deliveries" do
+      assert :ok = verify_emails!()
+    end
+
+    test "repeated setup preserves pending deliveries" do
+      deliver(new())
+      verify_on_exit!(%{})
+      assert_raise ExUnit.AssertionError, ~r/1 unasserted email/, fn -> verify_emails!() end
+      assert_email_sent()
+    end
+
+    test "asserting an uncounted batch cannot mask a later delivery" do
+      send(self(), {:emails, [new(), new()]})
+      assert_emails_sent()
+      deliver(new())
+      assert_raise ExUnit.AssertionError, ~r/1 unasserted email/, fn -> verify_emails!() end
+      assert_email_sent()
+    end
+
+    test "detects a delivery before any assertions" do
+      deliver(new())
+      assert_raise ExUnit.AssertionError, ~r/1 unasserted email/, fn -> verify_emails!() end
+      assert_email_sent()
+    end
+
+    test "a failed assertion leaves the delivery outstanding" do
+      email = deliver(new(subject: "Hello"))
+      assert_raise ExUnit.AssertionError, fn -> assert_email_sent(subject: "Goodbye") end
+      assert_raise ExUnit.AssertionError, ~r/1 unasserted email/, fn -> verify_emails!() end
+
+      # Restore the message consumed by the failed assertion without another delivery.
+      send(self(), {:email, email})
+      assert_email_sent(email)
+    end
+
+    test "counts identical deliveries separately" do
+      email = deliver(new())
+      deliver(email)
+      assert {:email, ^email} = assert_email_sent(email)
+      assert_raise ExUnit.AssertionError, ~r/1 unasserted email/, fn -> verify_emails!() end
+      assert_email_sent(email)
+    end
+
+    test "teardown accepts fully asserted deliveries and batches" do
+      email = deliver(new(subject: "Hello"))
+      deliver(email)
+      assert :ok = assert_email_sent(subject: "Hello")
+      assert :matched = assert_email_sent(fn ^email -> :matched end)
+
+      emails = deliver_many([email, email])
+      assert {:emails, ^emails} = assert_emails_sent(emails)
+    end
+
+    test "counts individual emails in an additional batch" do
+      deliver_many([new(), new()])
+      deliver_many([new(), new(), new()])
+      assert :ok = assert_emails_sent([%{}, %{}])
+      assert_raise ExUnit.AssertionError, ~r/3 unasserted emails/, fn -> verify_emails!() end
+      assert {:emails, [_, _, _]} = assert_emails_sent()
+    end
+
+    test "tracks an awaited task independently of its own assertions" do
+      Task.async(fn ->
+        Swoosh.Adapters.Test.start_verification()
+        deliver(new())
+        assert_email_sent()
+        assert :ok = verify_emails!()
+      end)
+      |> Task.await()
+
+      assert_raise ExUnit.AssertionError, ~r/1 unasserted email/, fn -> verify_emails!() end
+      assert_email_sent()
+    end
+
+    test "ignores simulated failures" do
+      Swoosh.Adapters.Test.fail_next_delivery(:timeout, 2)
+      assert {:error, :timeout} = Swoosh.Adapters.Test.deliver(new(), [])
+      assert {:error, :timeout} = Swoosh.Adapters.Test.deliver_many([new(), new()], [])
+      assert :ok = verify_emails!()
+    end
+
+    @tag :skip_verify_on_exit
+    test "an uncounted earlier delivery cannot mask a counted unasserted one" do
+      # e.g. an earlier setup delivers before verify_on_exit! runs
+      assert is_nil(Swoosh.Adapters.Test.verification_counter())
+      deliver(new(subject: "A"))
+      verify_on_exit!(%{})
+      deliver(new(subject: "B"))
+
+      assert {:email, %{subject: "A"}} = assert_email_sent()
+
+      assert_raise ExUnit.AssertionError, ~r/1 unasserted email/, fn -> verify_emails!() end
+      assert {:email, %{subject: "B"}} = assert_email_sent()
+    end
+  end
+
   describe "when a single email is sent" do
     setup do
       email =
