@@ -38,21 +38,52 @@ defmodule Swoosh.Adapters.Test do
   @failure_key {__MODULE__, :failure}
   @verification_key {__MODULE__, :verification}
 
+  # Recorded emails live in an unlinked process so the on_exit callback can read
+  # them after the test process exits. With `keep: true` that process runs until
+  # `stop_verification/1`; otherwise it stops when its owner exits.
   @doc false
-  def start_verification do
+  def start_verification(opts \\ []) when is_list(opts) do
     case verification_counter() do
       nil ->
-        counter = :atomics.new(1, [])
-        Process.put(@verification_key, counter)
-        counter
+        owner = self()
+        keep = Keyword.get(opts, :keep, false)
 
-      counter ->
-        counter
+        verifier =
+          spawn(fn ->
+            owner_ref = unless keep, do: Process.monitor(owner)
+            verification_loop(owner_ref, [])
+          end)
+
+        Process.put(@verification_key, verifier)
+        verifier
+
+      verifier ->
+        verifier
     end
   end
 
   @doc false
   def verification_counter, do: Process.get(@verification_key)
+
+  @doc false
+  def remove_asserted(verifier, emails) when is_list(emails) do
+    verification_call(verifier, {:remove, emails})
+  end
+
+  @doc false
+  def pending_count(verifier) do
+    verification_call(verifier, :count)
+  end
+
+  @doc false
+  def stop_verification(verifier) when is_pid(verifier) do
+    ref = Process.monitor(verifier)
+    send(verifier, :stop)
+
+    receive do
+      {:DOWN, ^ref, _, _, _} -> :ok
+    end
+  end
 
   @doc """
   Makes the next `count` deliveries return `{:error, reason}`.
@@ -77,11 +108,7 @@ defmodule Swoosh.Adapters.Test do
     recipients = pids()
 
     with :ok <- check_failure(recipients) do
-      for pid <- recipients do
-        if counter = lookup(pid, @verification_key), do: :atomics.add(counter, 1, 1)
-        send(pid, {:email, email})
-      end
-
+      record_and_send(recipients, [email], {:email, email})
       {:ok, %{}}
     end
   end
@@ -90,15 +117,24 @@ defmodule Swoosh.Adapters.Test do
     recipients = pids()
 
     with :ok <- check_failure(recipients) do
-      for pid <- recipients do
-        if counter = lookup(pid, @verification_key), do: :atomics.add(counter, 1, length(emails))
-        send(pid, {:emails, emails})
-      end
+      record_and_send(recipients, emails, {:emails, emails})
 
       responses = for _email <- emails, do: %{}
 
       {:ok, responses}
     end
+  end
+
+  defp record_and_send(recipients, emails, message) do
+    for pid <- recipients do
+      if verifier = lookup(pid, @verification_key) do
+        verification_call(verifier, {:record, emails})
+      end
+
+      send(pid, message)
+    end
+
+    :ok
   end
 
   defp check_failure(recipients) do
@@ -138,6 +174,47 @@ defmodule Swoosh.Adapters.Test do
       [pid]
     else
       Enum.uniq([self() | List.wrap(Process.get(:"$callers"))])
+    end
+  end
+
+  # `recorded` is a multiset of counted emails. Identical terms are interchangeable.
+  defp verification_loop(owner_ref, recorded) do
+    receive do
+      {{:record, emails}, from, ref} ->
+        send(from, {ref, :ok})
+        verification_loop(owner_ref, emails ++ recorded)
+
+      {{:remove, emails}, from, ref} ->
+        send(from, {ref, :ok})
+        verification_loop(owner_ref, drop_matched(recorded, emails))
+
+      {:count, from, ref} ->
+        send(from, {ref, length(recorded)})
+        verification_loop(owner_ref, recorded)
+
+      {:DOWN, ^owner_ref, _, _, _} when is_reference(owner_ref) ->
+        :ok
+
+      :stop ->
+        :ok
+    end
+  end
+
+  defp drop_matched(recorded, emails) do
+    Enum.reduce(emails, recorded, fn email, recorded -> List.delete(recorded, email) end)
+  end
+
+  defp verification_call(verifier, request) do
+    ref = Process.monitor(verifier)
+    send(verifier, {request, self(), ref})
+
+    receive do
+      {^ref, reply} ->
+        Process.demonitor(ref, [:flush])
+        reply
+
+      {:DOWN, ^ref, _, _, reason} ->
+        exit({:swoosh_verification_exited, reason})
     end
   end
 end

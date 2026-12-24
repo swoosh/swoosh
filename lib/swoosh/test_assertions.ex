@@ -81,19 +81,34 @@ defmodule Swoosh.TestAssertions do
         end
       end
 
+  Verification counts deliveries to the process that called `verify_on_exit!/1`,
+  including copies routed to it via `$callers` or `:shared_test_process`. Those
+  copies must be asserted in that same process. Asserting in a task or another
+  process does not account for them. Deliveries before `verify_on_exit!/1` runs
+  are not counted.
+
   Use `assert_email_sent/0`, `assert_email_sent/1`, `assert_emails_sent/0` or
-  `assert_emails_sent/1` in the test process. A batch assertion accounts for
-  the entire batch. Raw mailbox receives do not count as Swoosh assertions.
-  Await background delivery tasks before the test ends.
+  `assert_emails_sent/1` in that process. A batch assertion accounts for the
+  entire batch. Raw mailbox receives do not count as Swoosh assertions. Await
+  background delivery tasks before the test ends.
   """
   def verify_on_exit!(_context) do
-    counter = Test.start_verification()
-    ExUnit.Callbacks.on_exit({__MODULE__, :verify_on_exit}, fn -> verify_emails!(counter) end)
+    # Survives the test process so on_exit, which runs in another process, can
+    # read the recorded emails and then stop the verifier.
+    verifier = Test.start_verification(keep: true)
+
+    ExUnit.Callbacks.on_exit({__MODULE__, :verify_on_exit}, fn ->
+      try do
+        verify_emails!(verifier)
+      after
+        Test.stop_verification(verifier)
+      end
+    end)
   end
 
   @doc false
-  def verify_emails!(counter \\ Test.verification_counter()) do
-    count = :atomics.get(counter, 1)
+  def verify_emails!(verifier \\ Test.verification_counter()) do
+    count = Test.pending_count(verifier)
 
     if count > 0 do
       noun = if count == 1, do: "email", else: "emails"
@@ -103,21 +118,12 @@ defmodule Swoosh.TestAssertions do
     :ok
   end
 
-  defp asserted(result, count) do
-    if counter = Test.verification_counter() do
-      decrement_pending(counter, count, :atomics.get(counter, 1))
+  defp asserted(result, emails) do
+    if verifier = Test.verification_counter() do
+      Test.remove_asserted(verifier, emails)
     end
 
     result
-  end
-
-  defp decrement_pending(_counter, _count, 0), do: :ok
-
-  defp decrement_pending(counter, count, pending) do
-    case :atomics.compare_exchange(counter, 1, pending, max(pending - count, 0)) do
-      :ok -> :ok
-      current -> decrement_pending(counter, count, current)
-    end
   end
 
   @doc ~S"""
@@ -125,7 +131,8 @@ defmodule Swoosh.TestAssertions do
   """
   @spec assert_email_sent() :: tuple | no_return
   def assert_email_sent do
-    asserted(assert_received({:email, _}), 1)
+    message = assert_received({:email, email})
+    asserted(message, [email])
   end
 
   @spec assert_email_sent(email_assertion()) ::
@@ -157,17 +164,17 @@ defmodule Swoosh.TestAssertions do
       ...> end)
   """
   def assert_email_sent(%Email{} = email) do
-    asserted(assert_received({:email, ^email}), 1)
+    asserted(assert_received({:email, ^email}), [email])
   end
 
   def assert_email_sent(params) when is_list(params) do
     assert_received {:email, email}
-    asserted(Enum.each(params, &assert_equal(email, &1)), 1)
+    asserted(Enum.each(params, &assert_equal(email, &1)), [email])
   end
 
   def assert_email_sent(fun) when is_function(fun, 1) do
     assert_received {:email, email}
-    asserted(assert(fun.(email)), 1)
+    asserted(assert(fun.(email)), [email])
   end
 
   @doc ~S"""
@@ -194,14 +201,14 @@ defmodule Swoosh.TestAssertions do
   """
   @spec assert_emails_sent() :: tuple | no_return
   def assert_emails_sent do
-    result = assert_receive({:emails, emails})
-    asserted(result, length(emails))
+    message = assert_receive({:emails, emails})
+    asserted(message, emails)
   end
 
   @spec assert_emails_sent([email_assertion()]) ::
           :ok | tuple | no_return
   def assert_emails_sent([%Swoosh.Email{} | _] = emails) do
-    asserted(assert_received({:emails, ^emails}), length(emails))
+    asserted(assert_received({:emails, ^emails}), emails)
   end
 
   def assert_emails_sent([%{} | _] = params_map_list) do
@@ -214,7 +221,7 @@ defmodule Swoosh.TestAssertions do
     |> Enum.each(fn {email, params_map} ->
       Enum.each(params_map, &assert_equal(email, &1))
     end)
-    |> asserted(length(emails))
+    |> asserted(emails)
   end
 
   defp assert_equal(email, {:subject, %Regex{} = value}),
