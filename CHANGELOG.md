@@ -4,7 +4,7 @@
 
 ### ✨ Features
 
-- Add the Sendly adapter @AminDhouib
+- Add the Sendly adapter @AminDhouib (#1294)
 
 ## 1.32.0 🎄
 
