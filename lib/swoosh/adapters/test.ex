@@ -36,6 +36,23 @@ defmodule Swoosh.Adapters.Test do
   use Swoosh.Adapter
 
   @failure_key {__MODULE__, :failure}
+  @verification_key {__MODULE__, :verification}
+
+  @doc false
+  def start_verification do
+    case verification_counter() do
+      nil ->
+        counter = :atomics.new(1, [])
+        Process.put(@verification_key, counter)
+        counter
+
+      counter ->
+        counter
+    end
+  end
+
+  @doc false
+  def verification_counter, do: Process.get(@verification_key)
 
   @doc """
   Makes the next `count` deliveries return `{:error, reason}`.
@@ -57,8 +74,11 @@ defmodule Swoosh.Adapters.Test do
   end
 
   def deliver(email, _config) do
-    with :ok <- check_failure() do
-      for pid <- pids() do
+    recipients = pids()
+
+    with :ok <- check_failure(recipients) do
+      for pid <- recipients do
+        if counter = lookup(pid, @verification_key), do: :atomics.add(counter, 1, 1)
         send(pid, {:email, email})
       end
 
@@ -67,8 +87,11 @@ defmodule Swoosh.Adapters.Test do
   end
 
   def deliver_many(emails, _config) do
-    with :ok <- check_failure() do
-      for pid <- pids() do
+    recipients = pids()
+
+    with :ok <- check_failure(recipients) do
+      for pid <- recipients do
+        if counter = lookup(pid, @verification_key), do: :atomics.add(counter, 1, length(emails))
         send(pid, {:emails, emails})
       end
 
@@ -78,9 +101,9 @@ defmodule Swoosh.Adapters.Test do
     end
   end
 
-  defp check_failure do
-    Enum.find_value(pids(), :ok, fn pid ->
-      with {counter, reason} <- get_failure(pid),
+  defp check_failure(recipients) do
+    Enum.find_value(recipients, :ok, fn pid ->
+      with {counter, reason} <- lookup(pid, @failure_key),
            remaining when remaining >= 0 <- :atomics.sub_get(counter, 1, 1) do
         {:error, reason}
       else
@@ -91,22 +114,22 @@ defmodule Swoosh.Adapters.Test do
 
   # `:shared_test_process` may also be a registered name or `{name, node}`.
   # Only the dictionary of a local process can be read.
-  defp get_failure({name, name_node}) when name_node == node(), do: get_failure(name)
+  defp lookup({name, name_node}, key) when name_node == node(), do: lookup(name, key)
   # An unregistered name resolves to nil, which must not be looked up again.
-  defp get_failure(nil), do: nil
-  defp get_failure(name) when is_atom(name), do: get_failure(Process.whereis(name))
-  defp get_failure(pid) when pid == self(), do: Process.get(@failure_key)
+  defp lookup(nil, _key), do: nil
+  defp lookup(name, key) when is_atom(name), do: lookup(Process.whereis(name), key)
+  defp lookup(pid, key) when pid == self(), do: Process.get(key)
 
-  defp get_failure(pid) when is_pid(pid) and node(pid) == node() do
+  defp lookup(pid, key) when is_pid(pid) and node(pid) == node() do
     with {:dictionary, dictionary} <- Process.info(pid, :dictionary),
-         {_key, failure} <- List.keyfind(dictionary, @failure_key, 0) do
-      failure
+         {^key, value} <- List.keyfind(dictionary, key, 0) do
+      value
     else
       _ -> nil
     end
   end
 
-  defp get_failure(_remote), do: nil
+  defp lookup(_remote, _key), do: nil
 
   # Essentially finds all of the processes that tried to send an email (in the test)
   # and sends an email to that process.

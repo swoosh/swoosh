@@ -21,6 +21,7 @@ defmodule Swoosh.TestAssertions do
 
   import ExUnit.Assertions
 
+  alias Swoosh.Adapters.Test
   alias Swoosh.Email
   alias Swoosh.Email.Recipient
 
@@ -65,12 +66,66 @@ defmodule Swoosh.TestAssertions do
     end
   end
 
+  @doc """
+  Fails the test at teardown if any emails delivered by `Swoosh.Adapters.Test`
+  were left unasserted, even if the test made no email assertions.
+
+  Add this setup to your existing shared case templates. Tests that bypass
+  those templates are outside their coverage.
+
+      defmodule MyApp.EmailCase do
+        use ExUnit.CaseTemplate
+
+        setup context do
+          Swoosh.TestAssertions.verify_on_exit!(context)
+        end
+      end
+
+  Use `assert_email_sent/0`, `assert_email_sent/1`, `assert_emails_sent/0` or
+  `assert_emails_sent/1` in the test process. A batch assertion accounts for
+  the entire batch. Raw mailbox receives do not count as Swoosh assertions.
+  Await background delivery tasks before the test ends.
+  """
+  def verify_on_exit!(_context) do
+    counter = Test.start_verification()
+    ExUnit.Callbacks.on_exit({__MODULE__, :verify_on_exit}, fn -> verify_emails!(counter) end)
+  end
+
+  @doc false
+  def verify_emails!(counter \\ Test.verification_counter()) do
+    count = :atomics.get(counter, 1)
+
+    if count > 0 do
+      noun = if count == 1, do: "email", else: "emails"
+      raise ExUnit.AssertionError, message: "#{count} unasserted #{noun}"
+    end
+
+    :ok
+  end
+
+  defp asserted(result, count) do
+    if counter = Test.verification_counter() do
+      decrement_pending(counter, count, :atomics.get(counter, 1))
+    end
+
+    result
+  end
+
+  defp decrement_pending(_counter, _count, 0), do: :ok
+
+  defp decrement_pending(counter, count, pending) do
+    case :atomics.compare_exchange(counter, 1, pending, max(pending - count, 0)) do
+      :ok -> :ok
+      current -> decrement_pending(counter, count, current)
+    end
+  end
+
   @doc ~S"""
   Asserts any email was sent.
   """
   @spec assert_email_sent() :: tuple | no_return
   def assert_email_sent do
-    assert_received {:email, _}
+    asserted(assert_received({:email, _}), 1)
   end
 
   @spec assert_email_sent(email_assertion()) ::
@@ -102,17 +157,17 @@ defmodule Swoosh.TestAssertions do
       ...> end)
   """
   def assert_email_sent(%Email{} = email) do
-    assert_received {:email, ^email}
+    asserted(assert_received({:email, ^email}), 1)
   end
 
   def assert_email_sent(params) when is_list(params) do
     assert_received {:email, email}
-    Enum.each(params, &assert_equal(email, &1))
+    asserted(Enum.each(params, &assert_equal(email, &1)), 1)
   end
 
   def assert_email_sent(fun) when is_function(fun, 1) do
     assert_received {:email, email}
-    assert fun.(email)
+    asserted(assert(fun.(email)), 1)
   end
 
   @doc ~S"""
@@ -139,13 +194,14 @@ defmodule Swoosh.TestAssertions do
   """
   @spec assert_emails_sent() :: tuple | no_return
   def assert_emails_sent do
-    assert_receive {:emails, _}
+    result = assert_receive({:emails, emails})
+    asserted(result, length(emails))
   end
 
   @spec assert_emails_sent([email_assertion()]) ::
           :ok | tuple | no_return
   def assert_emails_sent([%Swoosh.Email{} | _] = emails) do
-    assert_received {:emails, ^emails}
+    asserted(assert_received({:emails, ^emails}), length(emails))
   end
 
   def assert_emails_sent([%{} | _] = params_map_list) do
@@ -158,6 +214,7 @@ defmodule Swoosh.TestAssertions do
     |> Enum.each(fn {email, params_map} ->
       Enum.each(params_map, &assert_equal(email, &1))
     end)
+    |> asserted(length(emails))
   end
 
   defp assert_equal(email, {:subject, %Regex{} = value}),
