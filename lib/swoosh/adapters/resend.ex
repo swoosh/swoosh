@@ -253,6 +253,10 @@ defmodule Swoosh.Adapters.Resend do
 
   defp prepare_reply_to(body, %{reply_to: nil}), do: body
 
+  defp prepare_reply_to(body, %{reply_to: reply_to}) when is_list(reply_to) do
+    Map.put(body, "reply_to", Enum.map(reply_to, &format_recipient/1))
+  end
+
   defp prepare_reply_to(body, %{reply_to: reply_to}) do
     Map.put(body, "reply_to", format_recipient(reply_to))
   end
