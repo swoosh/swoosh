@@ -149,6 +149,29 @@ defmodule Swoosh.Adapters.ResendTest do
     assert Resend.deliver(email, config) == {:ok, %{id: @example_message_id_1}}
   end
 
+  test "deliver/1 with multiple reply_to returns :ok", %{bypass: bypass, config: config} do
+    email =
+      new()
+      |> from("tony.stark@example.com")
+      |> to("steve.rogers@example.com")
+      |> reply_to([{"Bruce Banner", "hulk.smash@example.com"}, "thor.odinson@example.com"])
+      |> subject("Hello, Avengers!")
+      |> text_body("Hello")
+
+    Bypass.expect_once(bypass, "POST", "/emails", fn conn ->
+      conn = parse(conn)
+
+      assert conn.body_params["reply_to"] == [
+               "Bruce Banner <hulk.smash@example.com>",
+               "thor.odinson@example.com"
+             ]
+
+      make_response(conn)
+    end)
+
+    assert Resend.deliver(email, config) == {:ok, %{id: @example_message_id_1}}
+  end
+
   test "deliver/1 with inline images (CID) returns :ok", %{bypass: bypass, config: config} do
     email =
       new()
