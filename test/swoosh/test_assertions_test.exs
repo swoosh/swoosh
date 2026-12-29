@@ -21,9 +21,9 @@ defmodule Swoosh.TestAssertionsTest do
     assert is_nil(Swoosh.Adapters.Test.verification_counter())
   end
 
-  describe "verify_on_exit!/1" do
+  describe "verify_swoosh_on_exit!/1" do
     setup context do
-      unless context[:skip_verify_on_exit], do: verify_on_exit!(context)
+      unless context[:skip_verify_on_exit], do: verify_swoosh_on_exit!(context)
       :ok
     end
 
@@ -33,7 +33,7 @@ defmodule Swoosh.TestAssertionsTest do
 
     test "repeated setup preserves pending deliveries" do
       deliver(new())
-      verify_on_exit!(%{})
+      verify_swoosh_on_exit!(%{})
       assert_raise ExUnit.AssertionError, ~r/1 unasserted email/, fn -> verify_emails!() end
       assert_email_sent()
     end
@@ -110,10 +110,10 @@ defmodule Swoosh.TestAssertionsTest do
 
     @tag :skip_verify_on_exit
     test "an uncounted earlier delivery cannot mask a counted unasserted one" do
-      # e.g. an earlier setup delivers before verify_on_exit! runs
+      # e.g. an earlier setup delivers before verify_swoosh_on_exit! runs
       assert is_nil(Swoosh.Adapters.Test.verification_counter())
       deliver(new(subject: "A"))
-      verify_on_exit!(%{})
+      verify_swoosh_on_exit!(%{})
       deliver(new(subject: "B"))
 
       assert {:email, %{subject: "A"}} = assert_email_sent()

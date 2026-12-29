@@ -77,14 +77,14 @@ defmodule Swoosh.TestAssertions do
         use ExUnit.CaseTemplate
 
         setup context do
-          Swoosh.TestAssertions.verify_on_exit!(context)
+          Swoosh.TestAssertions.verify_swoosh_on_exit!(context)
         end
       end
 
-  Verification counts deliveries to the process that called `verify_on_exit!/1`,
+  Verification counts deliveries to the process that called `verify_swoosh_on_exit!/1`,
   including copies routed to it via `$callers` or `:shared_test_process`. Those
   copies must be asserted in that same process. Asserting in a task or another
-  process does not account for them. Deliveries before `verify_on_exit!/1` runs
+  process does not account for them. Deliveries before `verify_swoosh_on_exit!/1` runs
   are not counted.
 
   Use `assert_email_sent/0`, `assert_email_sent/1`, `assert_emails_sent/0` or
@@ -92,7 +92,7 @@ defmodule Swoosh.TestAssertions do
   entire batch. Raw mailbox receives do not count as Swoosh assertions. Await
   background delivery tasks before the test ends.
   """
-  def verify_on_exit!(_context) do
+  def verify_swoosh_on_exit!(_context) do
     # Survives the test process so on_exit, which runs in another process, can
     # read the recorded emails and then stop the verifier.
     verifier = Test.start_verification(keep: true)
