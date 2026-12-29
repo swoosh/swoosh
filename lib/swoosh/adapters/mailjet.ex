@@ -112,7 +112,11 @@ defmodule Swoosh.Adapters.Mailjet do
         {:ok, parse_results(type, body)}
 
       {:ok, error_code, _headers, body} when error_code >= 400 ->
-        {:error, {error_code, parse_results(type, body)}}
+        case Swoosh.json_library().decode(body) do
+          {:ok, %{} = error} -> {:error, {error_code, parse_results(type, error)}}
+          {:ok, error} -> {:error, {error_code, error}}
+          {:error, _} -> {:error, {error_code, body}}
+        end
 
       {:error, reason} ->
         {:error, reason}
