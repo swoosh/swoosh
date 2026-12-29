@@ -87,6 +87,11 @@ defmodule Swoosh.TestAssertions do
   process does not account for them. Deliveries before `verify_emails_on_exit!/1` runs
   are not counted.
 
+  Emails are matched by value, so identical emails are interchangeable. If an
+  identical email was delivered before `verify_emails_on_exit!/1` runs, asserting
+  it also accounts for the later one. Call `verify_emails_on_exit!/1` before
+  anything that can deliver emails.
+
   Use `assert_email_sent/0`, `assert_email_sent/1`, `assert_emails_sent/0` or
   `assert_emails_sent/1` in that process. A batch assertion accounts for the
   entire batch. Raw mailbox receives do not count as Swoosh assertions. Await
