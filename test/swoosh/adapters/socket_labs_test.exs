@@ -420,4 +420,14 @@ defmodule Swoosh.Adapters.SocketLabsTest do
     assert SocketLabs.deliver(email, config) ==
              {:ok, %{response_code: "Success", message_results: [], receipt: nil}}
   end
+
+  test "deliver/1 with a non-JSON error response returns the raw body", %{
+    bypass: bypass,
+    config: config,
+    valid_email: email
+  } do
+    Bypass.expect(bypass, fn conn -> Plug.Conn.resp(conn, 502, "Bad Gateway") end)
+
+    assert SocketLabs.deliver(email, config) == {:error, {502, "Bad Gateway"}}
+  end
 end

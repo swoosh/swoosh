@@ -256,4 +256,24 @@ defmodule Swoosh.Adapters.SMTP2GOTest do
 
     assert SMTP2GO.deliver(email, config) == {:error, {400, "E.Code"}}
   end
+
+  test "deliver/1 with a non-JSON error response returns the raw body", %{
+    bypass: bypass,
+    config: config,
+    valid_email: email
+  } do
+    Bypass.expect(bypass, fn conn -> Plug.Conn.resp(conn, 502, "Bad Gateway") end)
+
+    assert SMTP2GO.deliver(email, config) == {:error, {502, "Bad Gateway"}}
+  end
+
+  test "deliver/1 with a JSON error response without an error code returns the raw body", %{
+    bypass: bypass,
+    config: config,
+    valid_email: email
+  } do
+    Bypass.expect(bypass, fn conn -> Plug.Conn.resp(conn, 500, ~s({"message":"oops"})) end)
+
+    assert SMTP2GO.deliver(email, config) == {:error, {500, ~s({"message":"oops"})}}
+  end
 end

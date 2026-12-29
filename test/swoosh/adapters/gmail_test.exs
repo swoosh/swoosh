@@ -135,4 +135,14 @@ defmodule Swoosh.Adapters.GmailTest do
       end
     )
   end
+
+  test "deliver/1 with a non-JSON error response returns the raw body", %{
+    bypass: bypass,
+    config: config,
+    valid_email: email
+  } do
+    Bypass.expect(bypass, fn conn -> Plug.Conn.resp(conn, 502, "Bad Gateway") end)
+
+    assert Gmail.deliver(email, config) == {:error, {502, "Bad Gateway"}}
+  end
 end
