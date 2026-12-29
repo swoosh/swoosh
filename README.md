@@ -14,7 +14,7 @@ The complete documentation for Swoosh is [available online at HexDocs](https://h
 
 ## Requirements
 
-Elixir 1.16+ and Erlang OTP 26+
+Elixir 1.17+ and Erlang OTP 27+
 
 ## Getting started
 
