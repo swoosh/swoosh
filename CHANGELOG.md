@@ -1,11 +1,13 @@
 # Changelog
 
-## Unreleased
+## 1.32.0 🎄
 
 ### ✨ Features
 
 - Add the SMTP.com adapter @capoccias (#1275)
 - Add the Sequenzy adapter @polnikale (#1277)
+- Add the Amazon SES v2 adapter @go9 (#1290)
+- Add the Teneo adapter @DevHeaven (#1274, #1282)
 
 ### 🐛 Bug Fixes
 
@@ -14,6 +16,9 @@
   **Behavior change:** SendGrid, Mailtrap, SocketLabs, SparkPost, Mandrill, SMTP2GO and Mailgun used the filename even when a `cid` was set. If you set a custom `cid`, reference `cid:<your cid>` in your HTML instead of `cid:<filename>`.
 
 - AhaSend, MailPace: wrap an inline attachment's content ID in angle brackets (#1273)
+- SMTP: switch `7bit` and `8bit` text parts to quoted-printable when a line is over the 998 byte limit @NginxL (#1272)
+- Keep ASCII domains in addresses as they are: `"Jane Doe <jane@example.com>"`, `"jane@example.com "` and `"jane@[192.0.2.1]"` made `deliver/2` exit since 1.19.8 @go9 (#1291)
+- Mua: set the `Reply-To` header from `email.reply_to`, which was dropped before @andreas-ementio (#1284)
 
 ## 1.31.1
 

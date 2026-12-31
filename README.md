@@ -14,7 +14,7 @@ The complete documentation for Swoosh is [available online at HexDocs](https://h
 
 ## Requirements
 
-Elixir 1.16+ and Erlang OTP 26+
+Elixir 1.17+ and Erlang OTP 27+
 
 ## Getting started
 
@@ -78,7 +78,7 @@ configuration options.
 
   ```elixir
   def deps do
-    [{:swoosh, "~> 1.29"}]
+    [{:swoosh, "~> 1.32"}]
   end
   ```
 
@@ -110,7 +110,8 @@ configuration options.
   an API client.
 
 - (Optional) If you are using `Swoosh.Adapters.SMTP`,
-  `Swoosh.Adapters.Sendmail` or `Swoosh.Adapters.AmazonSES`, you also need to
+  `Swoosh.Adapters.Sendmail`, `Swoosh.Adapters.AmazonSES` or
+  `Swoosh.Adapters.AmazonSESV2`, you also need to
   add [`gen_smtp`](https://hex.pm/packages/gen_smtp) to your dependencies:
 
   ```elixir
@@ -144,6 +145,7 @@ included:
 | Postmark                     | [Swoosh.Adapters.Postmark](https://hexdocs.pm/swoosh/Swoosh.Adapters.Postmark.html#content)                                     |                  |
 | SparkPost                    | [Swoosh.Adapters.SparkPost](https://hexdocs.pm/swoosh/Swoosh.Adapters.SparkPost.html#content)                                   |                  |
 | Amazon SES                   | [Swoosh.Adapters.AmazonSES](https://hexdocs.pm/swoosh/Swoosh.Adapters.AmazonSES.html#content)                                   |                  |
+| Amazon SES v2                | [Swoosh.Adapters.AmazonSESV2](https://hexdocs.pm/swoosh/Swoosh.Adapters.AmazonSESV2.html#content)                               |                  |
 | Amazon SES                   | [Swoosh.Adapters.ExAwsAmazonSES](https://hexdocs.pm/swoosh/Swoosh.Adapters.ExAwsAmazonSES.html)                                 |                  |
 | Customer.io                  | [Swoosh.Adapters.CustomerIO](https://hexdocs.pm/swoosh/Swoosh.Adapters.CustomerIO.html)                                         |                  |
 | Dyn                          | [Swoosh.Adapters.Dyn](https://hexdocs.pm/swoosh/Swoosh.Adapters.Dyn.html#content)                                               |                  |

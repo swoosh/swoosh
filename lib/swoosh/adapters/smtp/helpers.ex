@@ -131,12 +131,20 @@ defmodule Swoosh.Adapters.SMTP.Helpers do
        ) do
     case {text_body, html_body} do
       {text_body, nil} ->
-        {"text", "plain", add_content_type_header(headers, "text/plain; charset=\"utf-8\""),
-         text_body}
+        headers =
+          headers
+          |> add_content_type_header("text/plain; charset=\"utf-8\"")
+          |> put_quoted_printable_for_long_lines(text_body)
+
+        {"text", "plain", headers, text_body}
 
       {nil, html_body} ->
-        {"text", "html", add_content_type_header(headers, "text/html; charset=\"utf-8\""),
-         html_body}
+        headers =
+          headers
+          |> add_content_type_header("text/html; charset=\"utf-8\"")
+          |> put_quoted_printable_for_long_lines(html_body)
+
+        {"text", "html", headers, html_body}
 
       {text_body, html_body} ->
         parts = [
@@ -195,7 +203,7 @@ defmodule Swoosh.Adapters.SMTP.Helpers do
 
   defp prepare_part(subtype, content, config) do
     subtype_string = to_string(subtype)
-    transfer_encoding = Keyword.get(config, :transfer_encoding, "quoted-printable")
+    transfer_encoding = text_transfer_encoding(content, config)
 
     {"text", subtype_string,
      [
@@ -203,6 +211,46 @@ defmodule Swoosh.Adapters.SMTP.Helpers do
        {"Content-Transfer-Encoding", transfer_encoding}
      ], @content_params, content}
   end
+
+  # 7bit and 8bit bodies are written as they are, so a long line would go out unwrapped.
+  # Other encodings, and quoted-printable in particular, wrap lines themselves.
+  defp text_transfer_encoding(content, config) do
+    encoding = Keyword.get(config, :transfer_encoding, "quoted-printable")
+
+    if unwrapped_encoding?(encoding) and long_line?(content),
+      do: "quoted-printable",
+      else: encoding
+  end
+
+  defp put_quoted_printable_for_long_lines(headers, content) do
+    if Enum.any?(headers, &unwrapped_header?/1) and long_line?(content) do
+      Enum.map(headers, fn header ->
+        if unwrapped_header?(header), do: {elem(header, 0), "quoted-printable"}, else: header
+      end)
+    else
+      headers
+    end
+  end
+
+  defp unwrapped_header?({name, value}) do
+    String.downcase(name) == "content-transfer-encoding" and unwrapped_encoding?(value)
+  end
+
+  defp unwrapped_encoding?(value) when is_binary(value) do
+    String.downcase(String.trim(value)) in ["7bit", "8bit"]
+  end
+
+  defp unwrapped_encoding?(_value), do: false
+
+  @max_smtp_line_length 998
+
+  defp long_line?(content) when is_binary(content) do
+    content
+    |> String.split(~r/\r\n|\r|\n/)
+    |> Enum.any?(&(byte_size(&1) > @max_smtp_line_length))
+  end
+
+  defp long_line?(_content), do: false
 
   defp html_with_line_attachments(html_part, []), do: html_part
 

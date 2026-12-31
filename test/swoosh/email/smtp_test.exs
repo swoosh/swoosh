@@ -167,6 +167,83 @@ defmodule Swoosh.Email.SMTPTest do
               ], "<h1>Hello</h1>"}
   end
 
+  describe "long lines" do
+    defp longest_line(email, config \\ []) do
+      email
+      |> Helpers.body(config)
+      |> String.split(~r/\r\n|\n/)
+      |> Enum.map(&byte_size/1)
+      |> Enum.max()
+    end
+
+    test "multipart text with 7bit or 8bit encoding is wrapped", %{valid_email: email} do
+      email = text_body(email, String.duplicate("word ", 400))
+
+      for encoding <- ["7bit", "8bit"] do
+        assert longest_line(email, transfer_encoding: encoding) <= 998
+      end
+    end
+
+    test "a single-part body with a 7bit or 8bit header is wrapped", %{valid_email: email} do
+      for encoding <- ["7bit", "8bit"] do
+        email =
+          email
+          |> html_body(nil)
+          |> text_body(String.duplicate("word ", 400))
+          |> header("Content-Transfer-Encoding", encoding)
+
+        assert longest_line(email) <= 998
+
+        {_type, _subtype, headers, _body} = Helpers.prepare_message(email, [])
+        assert [{"Content-Transfer-Encoding", "quoted-printable"}] = headers_for(headers)
+      end
+    end
+
+    test "the default and quoted-printable are left alone", %{valid_email: email} do
+      email = text_body(email, String.duplicate("word ", 400))
+
+      assert {"Content-Transfer-Encoding", "quoted-printable"} in part_headers(email, [])
+
+      assert {"Content-Transfer-Encoding", "quoted-printable"} in part_headers(
+               email,
+               transfer_encoding: "quoted-printable"
+             )
+
+      assert {"Content-Transfer-Encoding", "base64"} in part_headers(
+               email,
+               transfer_encoding: "base64"
+             )
+    end
+
+    test "7bit is kept when no line is over the limit", %{valid_email: email} do
+      email = text_body(email, String.duplicate("a", 998))
+
+      assert {"Content-Transfer-Encoding", "7bit"} in part_headers(email,
+               transfer_encoding: "7bit"
+             )
+    end
+
+    test "a line one byte over the limit is wrapped", %{valid_email: email} do
+      email = text_body(email, String.duplicate("a", 999))
+
+      assert {"Content-Transfer-Encoding", "quoted-printable"} in part_headers(
+               email,
+               transfer_encoding: "7bit"
+             )
+    end
+
+    defp headers_for(headers),
+      do: Enum.filter(headers, fn {name, _value} -> name == "Content-Transfer-Encoding" end)
+
+    defp part_headers(email, config) do
+      {"multipart", "alternative", _headers, parts} = Helpers.prepare_message(email, config)
+
+      parts
+      |> Enum.find(fn {_type, subtype, _headers, _params, _body} -> subtype == "plain" end)
+      |> elem(2)
+    end
+  end
+
   test "multipart/alternative email", %{valid_email: email} do
     assert Helpers.prepare_message(email, []) ==
              {"multipart", "alternative",
