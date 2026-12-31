@@ -36,6 +36,54 @@ defmodule Swoosh.Adapters.Test do
   use Swoosh.Adapter
 
   @failure_key {__MODULE__, :failure}
+  @verification_key {__MODULE__, :verification}
+
+  # Recorded emails live in an unlinked process so the on_exit callback can read
+  # them after the test process exits. With `keep: true` that process runs until
+  # `stop_verification/1`; otherwise it stops when its owner exits.
+  @doc false
+  def start_verification(opts \\ []) when is_list(opts) do
+    case verification_counter() do
+      nil ->
+        owner = self()
+        keep = Keyword.get(opts, :keep, false)
+
+        verifier =
+          spawn(fn ->
+            owner_ref = unless keep, do: Process.monitor(owner)
+            verification_loop(owner_ref, [])
+          end)
+
+        Process.put(@verification_key, verifier)
+        verifier
+
+      verifier ->
+        verifier
+    end
+  end
+
+  @doc false
+  def verification_counter, do: Process.get(@verification_key)
+
+  @doc false
+  def remove_asserted(verifier, emails) when is_list(emails) do
+    verification_call(verifier, {:remove, emails})
+  end
+
+  @doc false
+  def pending_count(verifier) do
+    verification_call(verifier, :count)
+  end
+
+  @doc false
+  def stop_verification(verifier) when is_pid(verifier) do
+    ref = Process.monitor(verifier)
+    send(verifier, :stop)
+
+    receive do
+      {:DOWN, ^ref, _, _, _} -> :ok
+    end
+  end
 
   @doc """
   Makes the next `count` deliveries return `{:error, reason}`.
@@ -57,20 +105,19 @@ defmodule Swoosh.Adapters.Test do
   end
 
   def deliver(email, _config) do
-    with :ok <- check_failure() do
-      for pid <- pids() do
-        send(pid, {:email, email})
-      end
+    recipients = pids()
 
+    with :ok <- check_failure(recipients) do
+      record_and_send(recipients, [email], {:email, email})
       {:ok, %{}}
     end
   end
 
   def deliver_many(emails, _config) do
-    with :ok <- check_failure() do
-      for pid <- pids() do
-        send(pid, {:emails, emails})
-      end
+    recipients = pids()
+
+    with :ok <- check_failure(recipients) do
+      record_and_send(recipients, emails, {:emails, emails})
 
       responses = for _email <- emails, do: %{}
 
@@ -78,9 +125,21 @@ defmodule Swoosh.Adapters.Test do
     end
   end
 
-  defp check_failure do
-    Enum.find_value(pids(), :ok, fn pid ->
-      with {counter, reason} <- get_failure(pid),
+  defp record_and_send(recipients, emails, message) do
+    for pid <- recipients do
+      if verifier = lookup(pid, @verification_key) do
+        verification_call(verifier, {:record, emails})
+      end
+
+      send(pid, message)
+    end
+
+    :ok
+  end
+
+  defp check_failure(recipients) do
+    Enum.find_value(recipients, :ok, fn pid ->
+      with {counter, reason} <- lookup(pid, @failure_key),
            remaining when remaining >= 0 <- :atomics.sub_get(counter, 1, 1) do
         {:error, reason}
       else
@@ -91,22 +150,22 @@ defmodule Swoosh.Adapters.Test do
 
   # `:shared_test_process` may also be a registered name or `{name, node}`.
   # Only the dictionary of a local process can be read.
-  defp get_failure({name, name_node}) when name_node == node(), do: get_failure(name)
+  defp lookup({name, name_node}, key) when name_node == node(), do: lookup(name, key)
   # An unregistered name resolves to nil, which must not be looked up again.
-  defp get_failure(nil), do: nil
-  defp get_failure(name) when is_atom(name), do: get_failure(Process.whereis(name))
-  defp get_failure(pid) when pid == self(), do: Process.get(@failure_key)
+  defp lookup(nil, _key), do: nil
+  defp lookup(name, key) when is_atom(name), do: lookup(Process.whereis(name), key)
+  defp lookup(pid, key) when pid == self(), do: Process.get(key)
 
-  defp get_failure(pid) when is_pid(pid) and node(pid) == node() do
+  defp lookup(pid, key) when is_pid(pid) and node(pid) == node() do
     with {:dictionary, dictionary} <- Process.info(pid, :dictionary),
-         {_key, failure} <- List.keyfind(dictionary, @failure_key, 0) do
-      failure
+         {^key, value} <- List.keyfind(dictionary, key, 0) do
+      value
     else
       _ -> nil
     end
   end
 
-  defp get_failure(_remote), do: nil
+  defp lookup(_remote, _key), do: nil
 
   # Essentially finds all of the processes that tried to send an email (in the test)
   # and sends an email to that process.
@@ -115,6 +174,47 @@ defmodule Swoosh.Adapters.Test do
       [pid]
     else
       Enum.uniq([self() | List.wrap(Process.get(:"$callers"))])
+    end
+  end
+
+  # `recorded` is a multiset of counted emails. Identical terms are interchangeable.
+  defp verification_loop(owner_ref, recorded) do
+    receive do
+      {{:record, emails}, from, ref} ->
+        send(from, {ref, :ok})
+        verification_loop(owner_ref, emails ++ recorded)
+
+      {{:remove, emails}, from, ref} ->
+        send(from, {ref, :ok})
+        verification_loop(owner_ref, drop_matched(recorded, emails))
+
+      {:count, from, ref} ->
+        send(from, {ref, length(recorded)})
+        verification_loop(owner_ref, recorded)
+
+      {:DOWN, ^owner_ref, _, _, _} when is_reference(owner_ref) ->
+        :ok
+
+      :stop ->
+        :ok
+    end
+  end
+
+  defp drop_matched(recorded, emails) do
+    Enum.reduce(emails, recorded, fn email, recorded -> List.delete(recorded, email) end)
+  end
+
+  defp verification_call(verifier, request) do
+    ref = Process.monitor(verifier)
+    send(verifier, {request, self(), ref})
+
+    receive do
+      {^ref, reply} ->
+        Process.demonitor(ref, [:flush])
+        reply
+
+      {:DOWN, ^ref, _, _, reason} ->
+        exit({:swoosh_verification_exited, reason})
     end
   end
 end
