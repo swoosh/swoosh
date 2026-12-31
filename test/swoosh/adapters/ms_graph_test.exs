@@ -29,10 +29,10 @@ defmodule Swoosh.Adapters.MsGraphTest do
     # No Bypass expectation: any request to the API fails the test.
     config = Keyword.put(config, :auth, fn -> flunk("fetched a token") end)
 
-    # Bcc is not rendered into the message, so it never reaches the address parser.
     for email <- [
           put_to(valid_email, "[foo]@bar.com"),
           cc(valid_email, "[foo]@bar.com"),
+          bcc(valid_email, "[foo]@bar.com"),
           reply_to(valid_email, "[foo]@bar.com"),
           from(valid_email, "[foo]@bar.com")
         ] do
@@ -106,6 +106,10 @@ defmodule Swoosh.Adapters.MsGraphTest do
       cc = Enum.find(parts, fn part -> String.starts_with?(part, "Cc:") end)
       assert String.contains?(cc, "thor.odinson@example.com")
       assert String.contains?(cc, "Bruce Banner <hulk.smash@example.com>")
+
+      assert decoded_body =~ ~r/^Bcc: /m
+      assert decoded_body =~ "beast.avengers@example.com"
+      assert decoded_body =~ "Clinton Francis Barton <hawk.eye@example.com>"
 
       assert "Reply-To: office.avengers@example.com" in parts
       assert "Subject: Hello, Avengers!" in parts

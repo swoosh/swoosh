@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### 🐛 Bug Fixes
+
+- MsGraph: send `bcc` recipients to Microsoft Graph instead of silently dropping them (#1298)
+
 ## 1.32.1
 
 ### 🔒 Security
