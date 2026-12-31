@@ -70,11 +70,14 @@ defmodule Swoosh.Adapters.SMTP2GO do
 
       {:ok, status_code, _headers, error}
       when status_code >= 400 ->
-        %{"data" => %{"error_code" => error_code, "error" => error_message}} =
-          Swoosh.json_library().decode!(error)
+        case Swoosh.json_library().decode(error) do
+          {:ok, %{"data" => %{"error_code" => error_code, "error" => error_message}}} ->
+            Logger.debug(error_message)
+            {:error, {status_code, error_code}}
 
-        Logger.debug(error_message)
-        {:error, {status_code, error_code}}
+          _ ->
+            {:error, {status_code, error}}
+        end
 
       {:error, reason} ->
         {:error, reason}

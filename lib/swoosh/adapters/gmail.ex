@@ -70,7 +70,10 @@ defmodule Swoosh.Adapters.Gmail do
         {:ok, parse_response(body)}
 
       {:ok, code, _headers, body} when code >= 400 and code <= 599 ->
-        {:error, {code, parse_response(body)}}
+        case Swoosh.json_library().decode(body) do
+          {:ok, %{} = error} -> {:error, {code, parse_response(error)}}
+          _ -> {:error, {code, body}}
+        end
 
       {:error, reason} ->
         {:error, reason}
