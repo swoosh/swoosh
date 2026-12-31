@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.32.1
+
+### 🔒 Security
+
+Fixes header injection through custom address headers ([GHSA-h2cw-f72r-p5w9](https://github.com/swoosh/swoosh/security/advisories/GHSA-h2cw-f72r-p5w9)), found by Chris Purcell (L3Digital LLC) @chrisdpurcell with @Feldspar-AI-Agent.
+
+- SMTP, ProtonBridge, Sendmail, AmazonSES, AmazonSESV2, ExAwsAmazonSES, MsGraph: `deliver/2` returns `{:error, reason}` for line breaks or NUL in the values of custom `From`, `To`, `Cc`, `Bcc` and `Reply-To` headers, on the email or on an attachment, including deliberately folded values
+
+### ✨ Features
+
+- Test: add `Swoosh.TestAssertions.verify_emails_on_exit!/1` to fail a test that leaves delivered emails unasserted @mvanhorn (#1285)
+
+### 🐛 Bug Fixes
+
+- Gmail, Mailjet, SMTP2GO, SocketLabs: return `{:error, {code, body}}` for non-JSON error responses instead of raising @dayfarer (#1297)
+- Resend: fix a crash when `reply_to` is a list @dayfarer (#1296)
+- Mailbox preview: show inline images with a custom `cid` @conorbronsdon (#1299)
+
+### 🧰 Maintenance
+
+- Require Elixir 1.17+ and OTP 27+
+
 ## 1.32.0 🎄
 
 ### ✨ Features

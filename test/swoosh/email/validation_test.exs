@@ -89,6 +89,25 @@ defmodule Swoosh.Email.ValidationTest do
       assert {:error, {:invalid_address, _}} = Helpers.safe_body(email, [])
     end
 
+    test "reject line breaks in address headers set as custom headers" do
+      for name <- ["From", "To", "Cc", "Bcc", "Reply-To"],
+          break <- ["\r\n", "\n", "\r"],
+          value <- [~s("a#{break}X-Injected: yes"@b.com), "a@[b#{break}X-Injected: yes]"] do
+        assert {:error, {:invalid_header, ^name}} =
+                 base_email() |> header(name, value) |> Helpers.safe_body([])
+
+        assert {:error, {:invalid_header, ^name}} =
+                 [headers: [{name, value}]] |> attached() |> Helpers.safe_body([])
+      end
+    end
+
+    test "accept address headers set as custom headers" do
+      email = header(base_email(), "Reply-To", ~s("José" <a@b.com>, c@d.com))
+
+      assert {:ok, body} = Helpers.safe_body(email, [])
+      assert body =~ "c@d.com"
+    end
+
     test "keep encoding the values mimemail makes safe" do
       email =
         base_email()

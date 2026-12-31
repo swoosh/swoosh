@@ -9,8 +9,10 @@ defmodule Swoosh.Email.Validation do
   # Not allowed in a header value. Tabs are legitimate there.
   @line_chars ["\r", "\n", <<0>>]
 
-  # mimemail writes the values of these headers as they are and encodes the rest.
-  @unencoded_headers ["content-type", "content-disposition"]
+  # mimemail writes the values of the content headers as they are. In the address
+  # headers it encodes display names only, so a quoted local part or a domain
+  # literal can carry a line break. It encodes the values of all other headers.
+  @unencoded_headers ~w(content-type content-disposition from to cc bcc reply-to)
 
   @doc """
   Checks an email that is going to be encoded by `:mimemail`.
