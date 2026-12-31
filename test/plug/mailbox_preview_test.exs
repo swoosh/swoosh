@@ -68,7 +68,52 @@ defmodule Plug.Swoosh.MailboxPreviewTest do
     def get("nohead"), do: email("<!DOCTYPE html><html lang=\"en\"><body>hi</body></html>")
     def get("text"), do: new() |> text_body("plain <b>text</b>")
 
+    def get("inline"),
+      do: ~s(<img src="cid:logo.png">) |> email() |> inline("logo.png")
+
+    def get("inline-cid"),
+      do: ~s(<img src="cid:custom-cid">) |> email() |> inline("logo.png", cid: "custom-cid")
+
+    def get("inline-shadowed") do
+      ~s(<img src="cid:logo">)
+      |> email()
+      |> inline("logo.png", cid: "logo")
+      # attachment/2 prepends, so this one ends up at index 0
+      |> attachment(Swoosh.Attachment.new({:data, "data"}, filename: "logo"))
+    end
+
+    def get("inline-missing") do
+      ~s(<img src="cid:logo.png"><img src="cid:missing.png">)
+      |> email()
+      |> inline("logo.png")
+    end
+
+    def get("inline-prefix") do
+      ~s(<img src="cid:img1"><img src="cid:img10">)
+      |> email()
+      # attachment/2 prepends, so this one ends up at index 1
+      |> inline("a.png", cid: "img1")
+      |> inline("b.png", cid: "img10")
+    end
+
+    def get("inline-prefix-missing") do
+      ~s(<img src="cid:img1"><img src="cid:img10">)
+      |> email()
+      |> inline("a.png", cid: "img1")
+    end
+
+    def get("inline-css") do
+      ~s[<td background="cid:bg.png" style="background-image: url(cid:bg.png)">]
+      |> email()
+      |> inline("bg.png")
+    end
+
     defp email(html), do: new() |> html_body(html)
+
+    defp inline(email, filename, opts \\ []) do
+      opts = [filename: filename, content_type: "image/png", type: :inline] ++ opts
+      attachment(email, Swoosh.Attachment.new({:data, "data"}, opts))
+    end
   end
 
   defmodule EmptyDriver do
@@ -246,6 +291,38 @@ defmodule Plug.Swoosh.MailboxPreviewTest do
 
     test "leaves text-only emails untouched" do
       assert html_body("text") == "plain <b>text</b>"
+    end
+
+    test "links an inline attachment without a cid by its filename" do
+      assert html_body("inline") =~ ~s(<img src="attachments/0">)
+    end
+
+    test "links an inline attachment by its custom cid" do
+      assert html_body("inline-cid") =~ ~s(<img src="attachments/0">)
+    end
+
+    test "doesn't link a regular attachment whose filename is the same as a cid" do
+      assert html_body("inline-shadowed") =~ ~s(<img src="attachments/1">)
+    end
+
+    test "keeps the other inline images when a cid has no attachment" do
+      assert html_body("inline-missing") =~
+               ~s(<img src="attachments/0"><img src="cid:missing.png">)
+    end
+
+    test "links the right attachment when one cid is the start of another" do
+      assert html_body("inline-prefix") =~
+               ~s(<img src="attachments/1"><img src="attachments/0">)
+    end
+
+    test "leaves a cid without attachment alone when it starts with a known one" do
+      assert html_body("inline-prefix-missing") =~
+               ~s(<img src="attachments/0"><img src="cid:img10">)
+    end
+
+    test "also replaces an unquoted use of the same cid" do
+      assert html_body("inline-css") =~
+               ~s[<td background="attachments/0" style="background-image: url(attachments/0)">]
     end
   end
 

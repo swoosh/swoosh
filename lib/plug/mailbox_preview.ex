@@ -199,11 +199,19 @@ if Code.ensure_loaded?(Plug) do
     defp replace_inline_references(%{html_body: html_body, attachments: attachments}) do
       ~r/"cid:([^"]*)"/
       |> Regex.scan(html_body)
+      # Longest first, so that replacing "cid:img" doesn't also hit "cid:img 2".
+      # The lookahead below does the same for "cid:img1" and "cid:img10"
+      |> Enum.sort_by(fn [_, ref] -> byte_size(ref) end, :desc)
       |> Enum.reduce(html_body, fn [_, ref], body ->
-        with index when is_integer(index) <- Enum.find_index(attachments, &(&1.filename == ref)) do
-          String.replace(body, "cid:#{ref}", "attachments/#{index}")
+        # Adapters only send a content ID for inline attachments
+        with index when is_integer(index) <-
+               Enum.find_index(
+                 attachments,
+                 &(&1.type == :inline and (&1.cid || &1.filename) == ref)
+               ) do
+          String.replace(body, ~r/cid:#{Regex.escape(ref)}(?![\w.@-])/, "attachments/#{index}")
         else
-          nil -> html_body
+          nil -> body
         end
       end)
     end
