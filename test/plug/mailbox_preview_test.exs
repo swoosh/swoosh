@@ -74,6 +74,14 @@ defmodule Plug.Swoosh.MailboxPreviewTest do
     def get("inline-cid"),
       do: ~s(<img src="cid:custom-cid">) |> email() |> inline("logo.png", cid: "custom-cid")
 
+    def get("inline-shadowed") do
+      ~s(<img src="cid:logo">)
+      |> email()
+      |> inline("logo.png", cid: "logo")
+      # attachment/2 prepends, so this one ends up at index 0
+      |> attachment(Swoosh.Attachment.new({:data, "data"}, filename: "logo"))
+    end
+
     def get("inline-missing") do
       ~s(<img src="cid:logo.png"><img src="cid:missing.png">)
       |> email()
@@ -291,6 +299,10 @@ defmodule Plug.Swoosh.MailboxPreviewTest do
 
     test "links an inline attachment by its custom cid" do
       assert html_body("inline-cid") =~ ~s(<img src="attachments/0">)
+    end
+
+    test "doesn't link a regular attachment whose filename is the same as a cid" do
+      assert html_body("inline-shadowed") =~ ~s(<img src="attachments/1">)
     end
 
     test "keeps the other inline images when a cid has no attachment" do

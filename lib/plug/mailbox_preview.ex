@@ -203,8 +203,12 @@ if Code.ensure_loaded?(Plug) do
       # The lookahead below does the same for "cid:img1" and "cid:img10"
       |> Enum.sort_by(fn [_, ref] -> byte_size(ref) end, :desc)
       |> Enum.reduce(html_body, fn [_, ref], body ->
+        # Adapters only send a content ID for inline attachments
         with index when is_integer(index) <-
-               Enum.find_index(attachments, &((&1.cid || &1.filename) == ref)) do
+               Enum.find_index(
+                 attachments,
+                 &(&1.type == :inline and (&1.cid || &1.filename) == ref)
+               ) do
           String.replace(body, ~r/cid:#{Regex.escape(ref)}(?![\w.@-])/, "attachments/#{index}")
         else
           nil -> body
