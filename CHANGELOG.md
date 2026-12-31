@@ -4,7 +4,7 @@
 
 ### 🐛 Bug Fixes
 
-- MsGraph: send `bcc` recipients to Microsoft Graph instead of silently dropping them (#1298)
+- MsGraph: send `bcc` recipients to Microsoft Graph instead of silently dropping them (#1301)
 
 ## 1.32.1
 
