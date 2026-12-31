@@ -4,7 +4,7 @@
 
 ### 🔒 Security
 
-Fixes header injection through custom address headers ([GHSA-h2cw-f72r-p5w9](https://github.com/swoosh/swoosh/security/advisories/GHSA-h2cw-f72r-p5w9)), reported by @Feldspar-AI-Agent.
+Fixes header injection through custom address headers ([GHSA-h2cw-f72r-p5w9](https://github.com/swoosh/swoosh/security/advisories/GHSA-h2cw-f72r-p5w9)), found by Chris Purcell (L3Digital LLC) @chrisdpurcell with @Feldspar-AI-Agent.
 
 - SMTP, ProtonBridge, Sendmail, AmazonSES, AmazonSESV2, ExAwsAmazonSES, MsGraph: `deliver/2` returns `{:error, reason}` for line breaks or NUL in the values of custom `From`, `To`, `Cc`, `Bcc` and `Reply-To` headers, on the email or on an attachment, including deliberately folded values
 
