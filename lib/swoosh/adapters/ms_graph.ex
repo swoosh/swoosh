@@ -76,7 +76,10 @@ defmodule Swoosh.Adapters.MsGraph do
   # Encodes the email to headers and MIME content, encoded in base64,
   # per https://learn.microsoft.com/en-us/graph/api/user-sendmail?view=graph-rest-1.0&tabs=http#request-body.
   def encode_body(email, config) do
-    with {:ok, body} <- Swoosh.Adapters.SMTP.Helpers.safe_body(email, config) do
+    # The MIME message is all we send, so its headers are the only place Graph can
+    # learn the bcc recipients from.
+    with {:ok, body} <-
+           Swoosh.Adapters.SMTP.Helpers.safe_body(email, [{:keep_bcc, true} | config]) do
       {:ok, Base.encode64(body)}
     end
   end
